@@ -1147,7 +1147,7 @@ function agGo(v){
 (()=>{let x0=0,y0=0;document.addEventListener('touchstart',e=>{if(f.tab==='focus'&&agSpan===1&&e.touches.length===1){x0=e.touches[0].clientX;y0=e.touches[0].clientY}},{passive:true});
 document.addEventListener('touchend',e=>{if(f.tab!=='focus'||agSpan!==1||!e.changedTouches.length||e.target.closest('#agSheet'))return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;if(Math.abs(dx)>80&&Math.abs(dy)<50)agGo(dx<0?'1':'-1')},{passive:true})})();
 /* ===== Réglages : roue de l'onglet et paramètres généraux (routines et demandes) ===== */
-const VER='v68';
+const VER='v69';
 let tabSetOpen=false;
 const settingsDoc=()=>PLAN.find(x=>x.id==='_settings');
 const setOf=()=>settingsDoc()||{routines:{},features:{},hours:{}};
@@ -1300,7 +1300,7 @@ function card(t){
   const main=t.arch?`<button class="mini" data-res="${t.id}">Restaurer</button>`:`${mailBtn}${NEXT[t.col]?`<button type="button" class="mini" data-next="${t.id}" title="Passer à l'étape suivante">Étape suivante →</button>`:''}${featOn('rapport')?`<button type="button" class="mini" data-rapport="${t.id}" title="Dire ce que vous avez fait (appel, réponse de vive voix)" aria-label="Dire ce que j'ai fait">🎤 Fait</button>`:''}`;
   const more=`${claudeBox(t)}${calBox(t)}${rapportBox(t)}${oralBox(t)}${mailMore}${t.pennyId&&!t.arch?`<button class="mini" data-back="${t.id}">Remettre dans les factures</button>`:''}<div class="actions">${mv}<button class="mini" data-del="${t.id}" aria-label="Supprimer">Supprimer</button></div>`;
   return `<article class="card ${t.urgence} ${t.arch?'isarch':''}" ${t.arch?'':'draggable="true"'} data-id="${t.id}">
-   <div class="row">${chk}${titleEl(t)}</div>
+   <div class="row">${chk}${titleEl(t)}${t.arch?'':`<button type="button" class="edtb" data-edtitle="${t.id}" aria-label="Corriger le titre" title="Corriger le titre">✏️</button>`}</div>
    <div class="meta"><span class="pill ${t.urgence}">${URG[t.urgence]}</span><span class="tag">${esc(t.societe||'Sans société')}</span>${t.claude&&t.claude.status==='pending'?'<span class="pill normal">⏳ Claude analyse…</span>':''}<span class="date ${late(t)?'late':''}">${t.arch?'Archivée le '+new Date(t.archAt+'T00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'short'}):(late(t)?'En retard · ':'')+fmt(t)}</span>${t.mail&&t.mail.folder?`<span class="tag" title="Dossier où le mail est rangé" style="background:var(--accent);color:var(--accent-fg)">#${esc(String(t.mail.folder).replace(/\s*\/\s*/g,' › '))}</span>`:''}${t.pj?`<span class="pill normal">PJ à ajouter : ${esc(t.pj)}</span>`:''}</div>
    <div class="actions">${main}</div>
    <details class="more" data-keep="c${t.id}" ${openMore.has('c'+t.id)?'open':''}><summary>Plus</summary><div class="morebody"><div class="ref">${esc(t.compte||SRC[t.source]||'')}${r?' · '+esc(t.ref):''}${t.tagPar?' · tagué par '+esc(t.tagPar):''}${t.reel?' · exemple réel':''}${t.pjOk?' · '+esc(t.pjOk):''}</div>${more}</div></details></article>`;
@@ -1855,6 +1855,29 @@ async function sync(){
   }
 }
 /* Bouton « Tout rafraîchir » (toujours visible) : renvoie ce qui est en attente, relit TOUTE la base depuis le début, cherche une nouvelle version de l'appli et la recharge si besoin */
+/* Corriger le titre d'une carte au clavier : bouton ✏️ à côté du titre (le titre lui-même ouvre le mail ou coche la case, on n'y touche pas) */
+(function(){
+  const st=document.createElement('style');
+  st.textContent='.edtb{flex:none;border:0;background:transparent;font-size:18px;line-height:1;padding:6px 8px;margin-left:2px;cursor:pointer;opacity:.75;border-radius:8px}.edtb:active{opacity:1;background:rgba(127,127,127,.2)}#edTbg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;display:flex;align-items:flex-end;justify-content:center}#edTbg[hidden]{display:none}#edTbx{width:100%;max-width:560px;background:var(--bg,#fff);color:var(--fg,#111);border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));box-shadow:0 -6px 24px rgba(0,0,0,.3)}#edTbx textarea{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:10px;border-radius:10px;border:1px solid rgba(127,127,127,.5);background:transparent;color:inherit;resize:vertical}#edTbx .actions{margin-top:10px;display:flex;gap:8px;justify-content:flex-end}';
+  document.head.appendChild(st);
+  const bg=document.createElement('div');bg.id='edTbg';bg.hidden=true;
+  bg.innerHTML='<div id="edTbx" role="dialog" aria-label="Corriger le titre"><div class="ref"><b>Corriger le titre</b></div><textarea id="edTa" rows="3" autocapitalize="sentences"></textarea><div class="actions"><button type="button" class="mini" id="edNo">Annuler</button><button type="button" class="mini primary" id="edOk">Enregistrer</button></div></div>';
+  document.body.appendChild(bg);
+  let cur=null;
+  const close=()=>{bg.hidden=true;cur=null};
+  const save=()=>{
+    const t=cur&&tasks.find(x=>String(x.id)===String(cur));const v=document.getElementById('edTa').value.replace(/\s+/g,' ').trim();
+    if(!t||!v){close();return}
+    if(v!==t.title){if(!t.titreOrig)t.titreOrig=t.title;t.title=v;t.titreEdit=true;close();render();toast('Titre corrigé ✓')}else close();
+  };
+  document.addEventListener('click',e=>{
+    const b=e.target.closest&&e.target.closest('[data-edtitle]');
+    if(b){const t=tasks.find(x=>String(x.id)===b.dataset.edtitle);if(!t)return;cur=t.id;bg.hidden=false;const ta=document.getElementById('edTa');ta.value=t.title;setTimeout(()=>{ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length)},60);e.preventDefault();return}
+    if(e.target.id==='edOk'){save();return}
+    if(e.target.id==='edNo'||e.target===bg){close()}
+  });
+  document.addEventListener('keydown',e=>{if(!bg.hidden){if(e.key==='Escape')close();else if(e.key==='Enter'&&(e.metaKey||e.ctrlKey))save()}});
+})();
 let refreshing=false;
 async function fullRefresh(){
   if(refreshing)return;refreshing=true;const b=$('refFab');b.classList.add('spin');
