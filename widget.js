@@ -159,12 +159,24 @@ if (fam === 'medium') {
   B = body.addStack(); B.layoutVertically();
 }
 const big = fam === 'small' ? 12 : 15;
-T(A, nextEv ? ((inProgress ? '▶ ' : '🗓 ') + nextEv.s + '  ' + nextEv.t) : '🗓 Plus de rendez-vous aujourd\'hui', big, '#ffffff', true, 2);
-if (nextEv && nextEv.loc && fam !== 'small') {
-  A.addSpacer(3);
-  T(A, '📍 ' + nextEv.loc, fam === 'large' ? 15 : 13, '#7fc4ff', true, 3, 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + encodeURIComponent(postal(nextEv.loc)));
-}
-if (leave) { A.addSpacer(4); T(A, leave, fam === 'small' ? 11 : 13, leaveColor, true, 3); }
+// Au moins 2 rendez-vous : celui en cours ou à venir, puis le suivant (3 en grand widget, 1 en petit)
+const remaining = evs.filter(e => (e.e || e.s) > hm);
+const nShow = fam === 'small' ? 1 : (fam === 'large' ? 3 : 2);
+const shown = remaining.slice(0, nShow);
+if (nextEv && shown.indexOf(nextEv) < 0 && shown.length) shown[shown.length - 1] = nextEv;
+if (!shown.length) T(A, '🗓 Plus de rendez-vous aujourd\'hui', big, '#ffffff', true, 2);
+shown.forEach((e, idx) => {
+  if (idx > 0) A.addSpacer(5);
+  const cur = e.s <= hm;
+  T(A, (cur ? '▶ ' : '🗓 ') + e.s + (e.e ? '-' + e.e : '') + '  ' + e.t, idx === 0 ? big : 13, idx === 0 ? '#ffffff' : '#dbe8f5', true, idx === 0 ? 2 : 1);
+  if (e === nextEv) {
+    if (e.loc && fam !== 'small') {
+      A.addSpacer(3);
+      T(A, '📍 ' + e.loc, fam === 'large' ? 15 : 13, '#7fc4ff', true, fam === 'medium' ? 2 : 3, 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + encodeURIComponent(postal(e.loc)));
+    }
+    if (leave) { A.addSpacer(3); T(A, leave, fam === 'small' ? 11 : 13, leaveColor, true, fam === 'medium' ? 2 : 3); }
+  }
+});
 A.addSpacer(4);
 T(A, pace, 11, paceColor, true, 1);
 if (fam !== 'medium') w.addSpacer(8); else B.addSpacer(0);
