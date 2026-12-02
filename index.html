@@ -1147,7 +1147,7 @@ function agGo(v){
 (()=>{let x0=0,y0=0;document.addEventListener('touchstart',e=>{if(f.tab==='focus'&&agSpan===1&&e.touches.length===1){x0=e.touches[0].clientX;y0=e.touches[0].clientY}},{passive:true});
 document.addEventListener('touchend',e=>{if(f.tab!=='focus'||agSpan!==1||!e.changedTouches.length||e.target.closest('#agSheet'))return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;if(Math.abs(dx)>80&&Math.abs(dy)<50)agGo(dx<0?'1':'-1')},{passive:true})})();
 /* ===== Réglages : roue de l'onglet et paramètres généraux (routines et demandes) ===== */
-const VER='v69';
+const VER='v70';
 let tabSetOpen=false;
 const settingsDoc=()=>PLAN.find(x=>x.id==='_settings');
 const setOf=()=>settingsDoc()||{routines:{},features:{},hours:{}};
@@ -1255,6 +1255,8 @@ $('gBody').addEventListener('click',async e=>{
 });
 if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.go)setTimeout(()=>{try{goCard(e.data.go)}catch(_){}},200)});
 (()=>{try{const g=new URLSearchParams(location.search).get('go');if(g)setTimeout(()=>{try{goCard(g)}catch(_){}},2500)}catch(_){}})();
+/* Raccourci du widget iPhone : ?new=cmd ouvre « Votre demande à Claude » (dicter ou écrire une tâche, une action, un mail à préparer…) ; ?new=task ouvre le formulaire de tâche manuel */
+(()=>{try{const n=new URLSearchParams(location.search).get('new');if(n)setTimeout(()=>{try{if(n==='task')openForm(true);else{f.tab='focus';render();cmdOpen('')}}catch(_){}},1800)}catch(_){}})();
 $('gBody').addEventListener('change',e=>{
   const t=e.target,ds=t.dataset;
   if(ds.rt)updSet(d=>{(d.routines[ds.rt]=d.routines[ds.rt]||{}).on=t.checked});

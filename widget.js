@@ -44,9 +44,29 @@ evs = evs.filter(e => e && e.s).sort((a, b) => (a.s < b.s ? -1 : 1));
 const nextEv = evs.find(e => (e.e || e.s) > hm);
 const tasks = plans
   .filter(p => p.level === 'day')
-  .map(p => { const c = cards[String(p.id)]; return { t: p.title || (c && c.title) || '(sans titre)', o: p.order || 99, arch: !!(c && c.arch) }; })
+  .map(p => { const c = cards[String(p.id)]; return { t: p.title || (c && c.title) || '(sans titre)', o: p.order || 99, e: +p.est || 30, arch: !!(c && c.arch) }; })
   .filter(x => !x.arch)
   .sort((a, b) => a.o - b.o);
+
+const setRow = rows.find(r => r.c === 'plan' && r.i === '_settings');
+const dh = (setRow && setRow.d && setRow.d.dayHours && setRow.d.dayHours[today]) || {};
+const toMin = s => { const a = String(s).split(':'); return (+a[0]) * 60 + (+a[1] || 0); };
+const nowM = now.getHours() * 60 + now.getMinutes();
+const wins = dh.on === false ? [] : [dh.m || ['08:00', '12:00'], dh.a || ['13:00', '18:00']]
+  .map(x => [Math.max(toMin(x[0]), nowM), toMin(x[1])]).filter(x => x[1] > x[0]);
+const overlap = (a, b, c, d) => Math.max(0, Math.min(b, d) - Math.max(a, c));
+let avail = 0;
+wins.forEach(x => { avail += x[1] - x[0]; evs.forEach(e => { avail -= overlap(x[0], x[1], toMin(e.s), toMin(e.e || e.s)); }); });
+avail = Math.max(0, avail);
+const planned = tasks.reduce((s, x) => s + x.e, 0);
+const slack = avail - planned;
+const fmtMin = m => (m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + pad(m % 60));
+let pace, paceColor;
+if (!tasks.length) { pace = '🟢 Aucune tâche prévue'; paceColor = '#a5d6a7'; }
+else if (slack >= 30) { pace = '🟢 En avance : ' + fmtMin(slack) + ' de marge'; paceColor = '#a5d6a7'; }
+else if (slack >= 0) { pace = '🟡 Dans les temps (marge ' + fmtMin(slack) + ')'; paceColor = '#ffe082'; }
+else { pace = '🔴 En retard : ' + fmtMin(-slack) + ' de trop'; paceColor = '#ff8a80'; }
+const APPNEW = 'https://clavier-h2c.github.io/tableau-de-bord/?new=cmd#k=' + KEY;
 const urgent = Object.values(cards).filter(c => c && c.col === 'urgent' && !c.arch).length;
 
 const fam = config.widgetFamily || 'medium';
@@ -65,9 +85,13 @@ w.addSpacer(4);
 const ev = w.addText(nextEv ? ('🗓 ' + nextEv.s + ' ' + nextEv.t) : '🗓 Plus de rendez-vous aujourd\'hui');
 ev.font = Font.semiboldSystemFont(fam === 'small' ? 12 : 14); ev.textColor = Color.white(); ev.lineLimit = 2;
 if (nextEv && nextEv.loc && fam !== 'small') {
-  const l = w.addText(nextEv.loc); l.font = Font.systemFont(11); l.textColor = new Color('#9fc3e8'); l.lineLimit = 1;
+  const l = w.addText('📍 ' + nextEv.loc + ' · Itinéraire ›'); l.font = Font.systemFont(11); l.textColor = new Color('#7fc4ff'); l.lineLimit = 1;
+  l.url = 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + encodeURIComponent(nextEv.loc);
 }
-w.addSpacer(6);
+w.addSpacer(4);
+const pc = w.addText(pace);
+pc.font = Font.semiboldSystemFont(fam === 'small' ? 11 : 12); pc.textColor = new Color(paceColor); pc.lineLimit = 1;
+w.addSpacer(5);
 
 if (urgent > 0) {
   const u = w.addText('🔴 ' + urgent + ' urgent' + (urgent > 1 ? 's' : ''));
@@ -90,6 +114,11 @@ if (!tasks.length) {
   }
 }
 w.addSpacer();
+if (fam !== 'small') {
+  const nb = w.addText('🎤 Dire une tâche à Claude');
+  nb.font = Font.boldSystemFont(12); nb.textColor = new Color('#7fc4ff'); nb.url = APPNEW;
+  w.addSpacer(3);
+}
 const f = w.addText(ok ? ('Mis à jour ' + hm) : ('Hors ligne · données de la dernière synchro'));
 f.font = Font.systemFont(9); f.textColor = ok ? new Color('#6f8aa6') : new Color('#ffb74d');
 
