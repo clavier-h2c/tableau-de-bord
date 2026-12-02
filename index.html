@@ -1147,7 +1147,7 @@ function agGo(v){
 (()=>{let x0=0,y0=0;document.addEventListener('touchstart',e=>{if(f.tab==='focus'&&agSpan===1&&e.touches.length===1){x0=e.touches[0].clientX;y0=e.touches[0].clientY}},{passive:true});
 document.addEventListener('touchend',e=>{if(f.tab!=='focus'||agSpan!==1||!e.changedTouches.length||e.target.closest('#agSheet'))return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;if(Math.abs(dx)>80&&Math.abs(dy)<50)agGo(dx<0?'1':'-1')},{passive:true})})();
 /* ===== Réglages : roue de l'onglet et paramètres généraux (routines et demandes) ===== */
-const VER='v71';
+const VER='v72';
 let tabSetOpen=false;
 const settingsDoc=()=>PLAN.find(x=>x.id==='_settings');
 const setOf=()=>settingsDoc()||{routines:{},features:{},hours:{}};
@@ -1987,7 +1987,10 @@ window.addEventListener('online',()=>schedSync(200));
 window.addEventListener('offline',renderSync);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')schedSync(200)});
 window.addEventListener('pageshow',()=>schedSync(200));
-setInterval(()=>{if(document.visibilityState==='visible')sync()},30000);
+setInterval(()=>{if(document.visibilityState==='visible')sync()},6000);
+/* v72 : un champ resté « actif » (liste déroulante après un choix) bloquait l'affichage des changements reçus : on le relâche après chaque choix, et on applique le changement en attente dès qu'un champ perd le focus */
+document.addEventListener('change',e=>{const t=e.target;if(t&&t.matches&&t.matches('select'))setTimeout(()=>{try{t.blur()}catch(_){}},60)});
+document.addEventListener('focusout',()=>{setTimeout(()=>{try{if(needRebuild&&!adding&&!$('form').classList.contains('open')&&!document.activeElement?.matches?.('input,select,textarea')){needRebuild=false;rebuild()}}catch(_){}},350)});
 $('keyBtn').onclick=async()=>{
   const v=$('keyIn').value.trim().replace(/^.*k=/,'');
   if(!/^[A-Za-z0-9_-]{20,}$/.test(v)){toast('Clé non valide : collez la clé complète, sans espace.');return}
