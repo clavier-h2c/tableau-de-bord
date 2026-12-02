@@ -76,11 +76,17 @@ else { pace = '🔴 En retard : ' + fmtMin(-slack) + ' de trop'; paceColor = '#f
 const gPath = fm.joinPath(fm.documentsDirectory(), 'td-widget-geo.json');
 let gc = {};
 try { if (fm.fileExists(gPath)) gc = JSON.parse(fm.readString(gPath)); } catch (e) { gc = {}; }
+// Adresse postale seule : on retire le nom du lieu devant l'adresse (« Cybax, 49 Rue… » devient « 49 Rue… »), sinon Maps cherche l'entreprise
+function postal(addr) {
+  const parts = String(addr).split(',').map(s => s.trim()).filter(Boolean);
+  if (parts.length > 1 && !/\d/.test(parts[0]) && /\d/.test(parts.slice(1).join(','))) return parts.slice(1).join(', ');
+  return String(addr).trim();
+}
 async function geocode(addr) {
   const k = addr.trim().toLowerCase();
   if (gc[k]) return gc[k];
-  const tries = [addr];
-  if (addr.indexOf(',') > 0) tries.push(addr.split(',').slice(1).join(',').trim());
+  const tries = [postal(addr)];
+  if (tries[0] !== addr.trim()) tries.push(addr);
   for (const q of tries) {
     try {
       const r = new Request('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=fr&q=' + encodeURIComponent(q));
@@ -156,7 +162,7 @@ const big = fam === 'small' ? 12 : 15;
 T(A, nextEv ? ((inProgress ? '▶ ' : '🗓 ') + nextEv.s + '  ' + nextEv.t) : '🗓 Plus de rendez-vous aujourd\'hui', big, '#ffffff', true, 2);
 if (nextEv && nextEv.loc && fam !== 'small') {
   A.addSpacer(3);
-  T(A, '📍 ' + nextEv.loc, fam === 'large' ? 15 : 13, '#7fc4ff', true, 3, 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + encodeURIComponent(nextEv.loc));
+  T(A, '📍 ' + nextEv.loc, fam === 'large' ? 15 : 13, '#7fc4ff', true, 3, 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + encodeURIComponent(postal(nextEv.loc)));
 }
 if (leave) { A.addSpacer(4); T(A, leave, fam === 'small' ? 11 : 13, leaveColor, true, 3); }
 A.addSpacer(4);
