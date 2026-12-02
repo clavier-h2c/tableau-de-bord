@@ -446,6 +446,8 @@ aside h3{font:600 12px var(--f-body);margin:0;text-transform:uppercase;letter-sp
 <div id="sheetBg"></div>
 <button type="button" id="fab" aria-label="Nouvelle tâche">+</button>
 <button type="button" id="micFab" aria-label="Demander à Claude (dicter)" title="Demander à Claude : dictez une tâche, un rendez-vous, une modification…">🎤</button>
+<style>#refFab{position:fixed;left:max(16px,env(safe-area-inset-left,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));width:52px;height:52px;border-radius:50%;border:0;background:var(--accent);color:var(--accent-fg);font-size:26px;line-height:1;box-shadow:0 6px 18px rgba(0,0,0,.35);z-index:25;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}#refFab:active{transform:scale(.94)}#refFab.spin span{display:inline-block;animation:refspin .8s linear infinite}@keyframes refspin{to{transform:rotate(360deg)}}</style>
+<button type="button" id="refFab" aria-label="Tout rafraîchir" title="Tout rafraîchir : recharge toutes les données et cherche une nouvelle version de l'appli"><span>⟳</span></button>
 
 <script>
 const COLS=[['urgent','Urgent'],['mail','Mails à faire'],['task','Tâches à faire'],['doing','En cours'],['wait','En attente de réponse'],['done','Traité']];
@@ -1145,7 +1147,7 @@ function agGo(v){
 (()=>{let x0=0,y0=0;document.addEventListener('touchstart',e=>{if(f.tab==='focus'&&agSpan===1&&e.touches.length===1){x0=e.touches[0].clientX;y0=e.touches[0].clientY}},{passive:true});
 document.addEventListener('touchend',e=>{if(f.tab!=='focus'||agSpan!==1||!e.changedTouches.length||e.target.closest('#agSheet'))return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;if(Math.abs(dx)>80&&Math.abs(dy)<50)agGo(dx<0?'1':'-1')},{passive:true})})();
 /* ===== Réglages : roue de l'onglet et paramètres généraux (routines et demandes) ===== */
-const VER='v67';
+const VER='v68';
 let tabSetOpen=false;
 const settingsDoc=()=>PLAN.find(x=>x.id==='_settings');
 const setOf=()=>settingsDoc()||{routines:{},features:{},hours:{}};
@@ -1852,6 +1854,26 @@ async function sync(){
     else if(lastErr)schedSync(15000);
   }
 }
+/* Bouton « Tout rafraîchir » (toujours visible) : renvoie ce qui est en attente, relit TOUTE la base depuis le début, cherche une nouvelle version de l'appli et la recharge si besoin */
+let refreshing=false;
+async function fullRefresh(){
+  if(refreshing)return;refreshing=true;const b=$('refFab');b.classList.add('spin');
+  try{
+    if(!navigator.onLine){toast('Pas de réseau : impossible de rafraîchir');return}
+    if(!ready||!KEY){toast('Application pas encore prête ou clé manquante');return}
+    let upd=false;
+    try{const reg=await navigator.serviceWorker.getRegistration();if(reg){await reg.update();const w=reg.installing||reg.waiting;if(w){upd=true;await new Promise(res=>{const t=setTimeout(res,5000);const f=()=>{if(w.state==='activated'||w.state==='redundant'){clearTimeout(t);res()}};w.addEventListener('statechange',f);f()})}}}catch(_){}
+    await setSeq(0);lastErr='';
+    for(let i=0;syncing&&i<100;i++)await new Promise(r=>setTimeout(r,200));
+    await sync();
+    if(lastErr){toast('Échec du rafraîchissement : '+lastErr);return}
+    needRebuild=false;rebuild();render();
+    if(upd){toast('Nouvelle version trouvée : rechargement…');setTimeout(()=>location.reload(),700);return}
+    toast('Tout est à jour ✓ '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}));
+  }catch(e){toast('Échec du rafraîchissement : '+(e&&e.message||e))}
+  finally{refreshing=false;b.classList.remove('spin')}
+}
+document.getElementById('refFab').onclick=fullRefresh;
 let seqCache=null;
 async function getSeq(){if(seqCache==null){const m=(await dbLoad()).meta;seqCache=+m.seq||0}return seqCache}
 async function setSeq(v){seqCache=v;await metaSet('seq',v)}
