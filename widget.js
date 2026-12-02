@@ -87,13 +87,15 @@ async function geocode(addr) {
   if (gc[k]) return gc[k];
   const tries = [postal(addr)];
   if (tries[0] !== addr.trim()) tries.push(addr);
+  const lastSeg = String(addr).split(',').pop().trim();
+  if (lastSeg && tries.indexOf(lastSeg) < 0) tries.push(lastSeg);
   for (const q of tries) {
     try {
       const r = new Request('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=fr&q=' + encodeURIComponent(q));
       r.headers = { 'User-Agent': 'tableau-de-bord-h2c/1.0 (usage personnel)' };
       r.timeoutInterval = 15;
       const res = await r.loadJSON();
-      if (res && res.length) { gc[k] = { lat: +res[0].lat, lon: +res[0].lon }; fm.writeString(gPath, JSON.stringify(gc)); return gc[k]; }
+      if (res && res.length) { gc[k] = { lat: +res[0].lat, lon: +res[0].lon, approx: q === lastSeg && tries.length > 1 }; fm.writeString(gPath, JSON.stringify(gc)); return gc[k]; }
     } catch (e) {}
   }
   return null;
@@ -119,12 +121,13 @@ if (nextEv && nextEv.loc) {
       const min = dest ? await routeMin(pos, dest) : null;
       if (min == null) { leave = '🚗 Trajet non calculé (adresse ou réseau)'; leaveColor = '#ffb74d'; }
       else {
+        const ap = dest && dest.approx ? '≈ ' : '';
         const margin = Math.ceil(min * 1.2 + 5);
         const leaveM = toMin(nextEv.s) - margin;
         const late = nowM + margin - toMin(nextEv.s);
         if (late > 0) { leave = '🚨 Partez maintenant : ≈ ' + late + ' min de retard (' + min + ' min de route)'; leaveColor = '#ff8a80'; }
         else if (leaveM - nowM <= 10) { leave = '🚗 Partez maintenant, départ avant ' + hhmm(leaveM) + ' (' + min + ' min de route)'; leaveColor = '#ffe082'; }
-        else { leave = '🚗 Partir avant ' + hhmm(leaveM) + ' (' + min + ' min de route)'; leaveColor = '#a5d6a7'; }
+        else { leave = '🚗 Partir avant ' + hhmm(leaveM) + ' (' + ap + min + ' min de route' + (ap ? ', adresse approx.' : '') + ')'; leaveColor = '#a5d6a7'; }
       }
     }
   }
