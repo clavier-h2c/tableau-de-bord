@@ -41,17 +41,23 @@ const days = (agRow && agRow.d && agRow.d.days) || {};
 let evs = days[today];
 evs = Array.isArray(evs) ? evs : (evs ? [evs] : []);
 evs = evs.filter(e => e && e.s).sort((a, b) => (a.s < b.s ? -1 : 1));
-const nextEv = evs.find(e => (e.e || e.s) > hm);
+const nextEv = evs.find(e => e.s > hm) || evs.find(e => (e.e || e.s) > hm);
+const inProgress = !!(nextEv && nextEv.s <= hm);
 const tasks = plans
   .filter(p => p.level === 'day')
   .map(p => { const c = cards[String(p.id)]; return { t: p.title || (c && c.title) || '(sans titre)', o: p.order || 99, e: +p.est || 30, arch: !!(c && c.arch) }; })
   .filter(x => !x.arch)
   .sort((a, b) => a.o - b.o);
+const urgent = Object.values(cards).filter(c => c && c.col === 'urgent' && !c.arch).length;
 
-const setRow = rows.find(r => r.c === 'plan' && r.i === '_settings');
-const dh = (setRow && setRow.d && setRow.d.dayHours && setRow.d.dayHours[today]) || {};
 const toMin = s => { const a = String(s).split(':'); return (+a[0]) * 60 + (+a[1] || 0); };
 const nowM = now.getHours() * 60 + now.getMinutes();
+const hhmm = m => pad(Math.floor(((m % 1440) + 1440) % 1440 / 60)) + ':' + pad(((m % 60) + 60) % 60);
+const fmtMin = m => (m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + pad(m % 60));
+
+// Avance / retard sur la journée
+const setRow = rows.find(r => r.c === 'plan' && r.i === '_settings');
+const dh = (setRow && setRow.d && setRow.d.dayHours && setRow.d.dayHours[today]) || {};
 const wins = dh.on === false ? [] : [dh.m || ['08:00', '12:00'], dh.a || ['13:00', '18:00']]
   .map(x => [Math.max(toMin(x[0]), nowM), toMin(x[1])]).filter(x => x[1] > x[0]);
 const overlap = (a, b, c, d) => Math.max(0, Math.min(b, d) - Math.max(a, c));
@@ -60,67 +66,112 @@ wins.forEach(x => { avail += x[1] - x[0]; evs.forEach(e => { avail -= overlap(x[
 avail = Math.max(0, avail);
 const planned = tasks.reduce((s, x) => s + x.e, 0);
 const slack = avail - planned;
-const fmtMin = m => (m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + pad(m % 60));
 let pace, paceColor;
 if (!tasks.length) { pace = '🟢 Aucune tâche prévue'; paceColor = '#a5d6a7'; }
 else if (slack >= 30) { pace = '🟢 En avance : ' + fmtMin(slack) + ' de marge'; paceColor = '#a5d6a7'; }
 else if (slack >= 0) { pace = '🟡 Dans les temps (marge ' + fmtMin(slack) + ')'; paceColor = '#ffe082'; }
 else { pace = '🔴 En retard : ' + fmtMin(-slack) + ' de trop'; paceColor = '#ff8a80'; }
-const APPNEW = 'https://clavier-h2c.github.io/tableau-de-bord/?new=cmd#k=' + KEY;
-const urgent = Object.values(cards).filter(c => c && c.col === 'urgent' && !c.arch).length;
 
+// Heure de départ au plus tard, selon la position actuelle (OpenStreetMap + OSRM, sans trafic : marge de 20 % + 5 min)
+const gPath = fm.joinPath(fm.documentsDirectory(), 'td-widget-geo.json');
+let gc = {};
+try { if (fm.fileExists(gPath)) gc = JSON.parse(fm.readString(gPath)); } catch (e) { gc = {}; }
+async function geocode(addr) {
+  const k = addr.trim().toLowerCase();
+  if (gc[k]) return gc[k];
+  const tries = [addr];
+  if (addr.indexOf(',') > 0) tries.push(addr.split(',').slice(1).join(',').trim());
+  for (const q of tries) {
+    try {
+      const r = new Request('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=fr&q=' + encodeURIComponent(q));
+      r.headers = { 'User-Agent': 'tableau-de-bord-h2c/1.0 (usage personnel)' };
+      r.timeoutInterval = 15;
+      const res = await r.loadJSON();
+      if (res && res.length) { gc[k] = { lat: +res[0].lat, lon: +res[0].lon }; fm.writeString(gPath, JSON.stringify(gc)); return gc[k]; }
+    } catch (e) {}
+  }
+  return null;
+}
+async function routeMin(a, b) {
+  try {
+    const r = new Request('https://router.project-osrm.org/route/v1/driving/' + a.lon + ',' + a.lat + ';' + b.lon + ',' + b.lat + '?overview=false');
+    r.timeoutInterval = 15;
+    const o = await r.loadJSON();
+    if (o && o.code === 'Ok') return Math.round(o.routes[0].duration / 60);
+  } catch (e) {}
+  return null;
+}
+let leave = null, leaveColor = '#ffffff';
+if (nextEv && nextEv.loc) {
+  if (inProgress) { leave = '⏱ Rendez-vous en cours'; leaveColor = '#9fc3e8'; }
+  else {
+    let pos = null;
+    try { Location.setAccuracyToHundredMeters(); const l = await Location.current(); pos = { lat: l.latitude, lon: l.longitude }; } catch (e) {}
+    if (!pos) { leave = '🚗 Position indisponible (autorisez la localisation pour Scriptable)'; leaveColor = '#ffb74d'; }
+    else {
+      const dest = await geocode(nextEv.loc);
+      const min = dest ? await routeMin(pos, dest) : null;
+      if (min == null) { leave = '🚗 Trajet non calculé (adresse ou réseau)'; leaveColor = '#ffb74d'; }
+      else {
+        const margin = Math.ceil(min * 1.2 + 5);
+        const leaveM = toMin(nextEv.s) - margin;
+        const late = nowM + margin - toMin(nextEv.s);
+        if (late > 0) { leave = '🚨 Partez maintenant : ≈ ' + late + ' min de retard (' + min + ' min de route)'; leaveColor = '#ff8a80'; }
+        else if (leaveM - nowM <= 10) { leave = '🚗 Partez maintenant, départ avant ' + hhmm(leaveM) + ' (' + min + ' min de route)'; leaveColor = '#ffe082'; }
+        else { leave = '🚗 Partir avant ' + hhmm(leaveM) + ' (' + min + ' min de route)'; leaveColor = '#a5d6a7'; }
+      }
+    }
+  }
+}
+
+const APPNEW = 'https://clavier-h2c.github.io/tableau-de-bord/?new=cmd#k=' + KEY;
 const fam = config.widgetFamily || 'medium';
-const max = fam === 'small' ? 2 : (fam === 'medium' ? 3 : 8);
 const w = new ListWidget();
 w.backgroundColor = new Color('#12263a');
 w.url = APP;
 w.refreshAfterDate = new Date(Date.now() + 15 * 60000);
-w.setPadding(12, 14, 10, 14);
+w.setPadding(10, 12, 8, 12);
 
-const dt = now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
-const head = w.addText((fam === 'small' ? '' : 'Aujourd\'hui · ') + dt.charAt(0).toUpperCase() + dt.slice(1));
-head.font = Font.boldSystemFont(fam === 'small' ? 12 : 13); head.textColor = new Color('#9fc3e8'); head.lineLimit = 1;
-w.addSpacer(4);
-
-const ev = w.addText(nextEv ? ('🗓 ' + nextEv.s + ' ' + nextEv.t) : '🗓 Plus de rendez-vous aujourd\'hui');
-ev.font = Font.semiboldSystemFont(fam === 'small' ? 12 : 14); ev.textColor = Color.white(); ev.lineLimit = 2;
-if (nextEv && nextEv.loc && fam !== 'small') {
-  const l = w.addText('📍 ' + nextEv.loc + ' · Itinéraire ›'); l.font = Font.systemFont(11); l.textColor = new Color('#7fc4ff'); l.lineLimit = 1;
-  l.url = 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + encodeURIComponent(nextEv.loc);
+function T(parent, text, size, color, bold, lines, url) {
+  const t = parent.addText(text);
+  t.font = bold ? Font.boldSystemFont(size) : Font.systemFont(size);
+  t.textColor = new Color(color); t.lineLimit = lines;
+  if (url) t.url = url;
+  return t;
 }
-w.addSpacer(4);
-const pc = w.addText(pace);
-pc.font = Font.semiboldSystemFont(fam === 'small' ? 11 : 12); pc.textColor = new Color(paceColor); pc.lineLimit = 1;
+const dt = now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+const dtx = dt.charAt(0).toUpperCase() + dt.slice(1) + (urgent > 0 ? '  ·  🔴 ' + urgent + ' urgent' + (urgent > 1 ? 's' : '') : '');
+T(w, dtx, 11, '#9fc3e8', true, 1);
 w.addSpacer(5);
 
-if (urgent > 0) {
-  const u = w.addText('🔴 ' + urgent + ' urgent' + (urgent > 1 ? 's' : ''));
-  u.font = Font.boldSystemFont(12); u.textColor = new Color('#ff8a80');
-  w.addSpacer(3);
+let A = w, B = w;
+if (fam === 'medium') {
+  const body = w.addStack();
+  body.layoutHorizontally(); body.topAlignContent();
+  A = body.addStack(); A.layoutVertically(); A.size = new Size(185, 0);
+  body.addSpacer(10);
+  B = body.addStack(); B.layoutVertically();
 }
+const big = fam === 'small' ? 12 : 15;
+T(A, nextEv ? ((inProgress ? '▶ ' : '🗓 ') + nextEv.s + '  ' + nextEv.t) : '🗓 Plus de rendez-vous aujourd\'hui', big, '#ffffff', true, 2);
+if (nextEv && nextEv.loc && fam !== 'small') {
+  A.addSpacer(3);
+  T(A, '📍 ' + nextEv.loc, fam === 'large' ? 15 : 13, '#7fc4ff', true, 3, 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + encodeURIComponent(nextEv.loc));
+}
+if (leave) { A.addSpacer(4); T(A, leave, fam === 'small' ? 11 : 13, leaveColor, true, 3); }
+A.addSpacer(4);
+T(A, pace, 11, paceColor, true, 1);
+if (fam !== 'medium') w.addSpacer(8); else B.addSpacer(0);
 
-if (!tasks.length) {
-  const n = w.addText('Rien de prévu dans le Workflow du jour');
-  n.font = Font.systemFont(12); n.textColor = new Color('#c8d6e5'); n.lineLimit = 2;
-} else {
-  tasks.slice(0, max).forEach(x => {
-    const t = w.addText('• ' + x.t);
-    t.font = Font.systemFont(fam === 'small' ? 11 : 13); t.textColor = Color.white(); t.lineLimit = fam === 'large' ? 2 : 1;
-    w.addSpacer(2);
-  });
-  if (tasks.length > max) {
-    const m = w.addText('+ ' + (tasks.length - max) + ' autre' + (tasks.length - max > 1 ? 's' : ''));
-    m.font = Font.systemFont(11); m.textColor = new Color('#9fc3e8');
-  }
+const max = fam === 'small' ? 1 : (fam === 'medium' ? 3 : 8);
+if (!tasks.length) T(B, 'Rien de prévu dans le Workflow du jour', 12, '#c8d6e5', false, 2);
+else {
+  tasks.slice(0, max).forEach(x => { T(B, '• ' + x.t, fam === 'small' ? 11 : 12, '#ffffff', false, fam === 'large' ? 2 : 3); B.addSpacer(3); });
+  if (tasks.length > max) T(B, '+ ' + (tasks.length - max) + ' autre' + (tasks.length - max > 1 ? 's' : ''), 11, '#9fc3e8', false, 1);
 }
 w.addSpacer();
-if (fam !== 'small') {
-  const nb = w.addText('🎤 Dire une tâche à Claude');
-  nb.font = Font.boldSystemFont(12); nb.textColor = new Color('#7fc4ff'); nb.url = APPNEW;
-  w.addSpacer(3);
-}
-const f = w.addText(ok ? ('Mis à jour ' + hm) : ('Hors ligne · données de la dernière synchro'));
-f.font = Font.systemFont(9); f.textColor = ok ? new Color('#6f8aa6') : new Color('#ffb74d');
+if (fam !== 'small') { T(w, '🎤 Dire une tâche à Claude', 12, '#7fc4ff', true, 1, APPNEW); w.addSpacer(2); }
+T(w, ok ? ('Mis à jour ' + hm) : 'Hors ligne · données de la dernière synchro', 9, ok ? '#6f8aa6' : '#ffb74d', false, 1);
 
 if (config.runsInWidget) Script.setWidget(w);
 else await w.presentMedium();
