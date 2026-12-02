@@ -533,7 +533,7 @@ const toMin=s=>{const a=String(s||'0:0').split(':');return (+a[0])*60+(+a[1]||0)
 const hhmm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
 const estOf=i=>+(i.p&&i.p.est)||(i.bundle?i.cs.length*15:30);
 const agendaDoc=()=>PLAN.find(x=>x.id==='_agenda');
-const agendaFor=d=>{const a=agendaDoc();return a&&a.days&&a.days[d]?a.days[d]:null};
+const agendaFor=d=>{const a=agendaDoc();if(!(a&&a.days&&a.days[d]))return null;const v=a.days[d];return Array.isArray(v)?v:(typeof v==='object'?(Array.isArray(v.items)?v.items:[v]):[])};
 const agendaToday=()=>agendaFor(ymd(new Date()));
 /* Une demi-journée : réunions, créneaux libres, capacité (minutes et nombre de tâches) */
 function halfInfo(h,date,rate){
@@ -1145,7 +1145,7 @@ function agGo(v){
 (()=>{let x0=0,y0=0;document.addEventListener('touchstart',e=>{if(f.tab==='focus'&&agSpan===1&&e.touches.length===1){x0=e.touches[0].clientX;y0=e.touches[0].clientY}},{passive:true});
 document.addEventListener('touchend',e=>{if(f.tab!=='focus'||agSpan!==1||!e.changedTouches.length||e.target.closest('#agSheet'))return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;if(Math.abs(dx)>80&&Math.abs(dy)<50)agGo(dx<0?'1':'-1')},{passive:true})})();
 /* ===== Réglages : roue de l'onglet et paramètres généraux (routines et demandes) ===== */
-const VER='v66';
+const VER='v67';
 let tabSetOpen=false;
 const settingsDoc=()=>PLAN.find(x=>x.id==='_settings');
 const setOf=()=>settingsDoc()||{routines:{},features:{},hours:{}};
