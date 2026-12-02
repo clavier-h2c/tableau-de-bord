@@ -811,7 +811,7 @@ function planItems(){
 function focusCard(t){
   const u=t.draftUrl&&!(t.mail&&t.mail.noDraft)?(IOS&&t.url?t.url:t.draftUrl):t.url;
   const lbl=t.draftUrl&&!(t.mail&&t.mail.noDraft)?(IOS&&t.url?'Ouvrir le mail et son brouillon':'Ouvrir le brouillon'):(t.mail?'Ouvrir le mail':'Ouvrir la source');
-  return `<div class="fcard"><div class="row"><b class="t">${esc(t.title)}</b></div><div class="meta"><span class="pill ${t.urgence}">${URG[t.urgence]}</span><span class="tag">${esc(t.societe||'Sans société')}</span><span class="date ${late(t)?'late':''}">${late(t)?'En retard · ':''}${fmt(t)}</span></div><div class="actions">${u?`<a class="mini primary" href="${esc(u)}" target="_blank" rel="noopener">${lbl}</a>`:''}<button type="button" class="mini" data-rapport="${t.id}" title="Dire ce que vous avez fait (appel, réponse de vive voix)" aria-label="Dire ce que j'ai fait">🎤 Fait</button></div></div>`;
+  return `<div class="fcard"><div class="row"><b class="t">${esc(t.title)}</b><button type="button" class="edtb" data-edtitle="${t.id}" aria-label="Corriger le titre" title="Corriger le titre">✏️</button></div><div class="meta"><span class="pill ${t.urgence}">${URG[t.urgence]}</span><span class="tag">${esc(t.societe||'Sans société')}</span><span class="date ${late(t)?'late':''}">${late(t)?'En retard · ':''}${fmt(t)}</span></div><div class="actions">${u?`<a class="mini primary" href="${esc(u)}" target="_blank" rel="noopener">${lbl}</a>`:''}<button type="button" class="mini" data-rapport="${t.id}" title="Dire ce que vous avez fait (appel, réponse de vive voix)" aria-label="Dire ce que j'ai fait">🎤 Fait</button><button type="button" class="mini" data-fdone="${t.id}" title="Terminer et archiver cette carte (récupérable dans l'onglet Archive)" aria-label="Archiver cette carte">✓ Archiver</button></div></div>`;
 }const DURS=[10,15,20,30,45,60,90,120,180];
 const evLinks=e=>(e.u?`<a class="mini primary" href="${esc(e.u)}" target="_blank" rel="noopener">Rejoindre la réunion</a>`:'')+(e.w?`<a class="mini" href="${esc(e.w)}" target="_blank" rel="noopener">${e.u?'Ouvrir l\'événement':'Ouvrir l\'événement (lien de réunion)'}</a>`:'');
 function focusItem(it,time,full){
@@ -1147,7 +1147,7 @@ function agGo(v){
 (()=>{let x0=0,y0=0;document.addEventListener('touchstart',e=>{if(f.tab==='focus'&&agSpan===1&&e.touches.length===1){x0=e.touches[0].clientX;y0=e.touches[0].clientY}},{passive:true});
 document.addEventListener('touchend',e=>{if(f.tab!=='focus'||agSpan!==1||!e.changedTouches.length||e.target.closest('#agSheet'))return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;if(Math.abs(dx)>80&&Math.abs(dy)<50)agGo(dx<0?'1':'-1')},{passive:true})})();
 /* ===== Réglages : roue de l'onglet et paramètres généraux (routines et demandes) ===== */
-const VER='v70';
+const VER='v71';
 let tabSetOpen=false;
 const settingsDoc=()=>PLAN.find(x=>x.id==='_settings');
 const setOf=()=>settingsDoc()||{routines:{},features:{},hours:{}};

@@ -1,5 +1,5 @@
 ﻿/* Mon Tableau de Bord : cache de l'application pour fonctionner sans réseau. Changer VERSION à chaque mise à jour. */
-const VERSION='v70';
+const VERSION='v71';
 const CACHE='tdb-'+VERSION;
 const SHELL=['./','index.html','config.js','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>Promise.all(SHELL.map(u=>c.add(new Request(u,{cache:'reload'})).catch(()=>{})))).then(()=>self.skipWaiting()))});
