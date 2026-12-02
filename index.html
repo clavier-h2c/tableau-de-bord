@@ -720,7 +720,7 @@ function calBox(t){
   const att=(c.attendees||[]).map(a=>{const r=(c.responses||{})[a.email];return (r==='accepted'?'✔ ':r==='declined'?'✖ ':r==='tentative'?'? ':'⏳ ')+esc(a.name||a.email)}).join(' · ')||'aucun participant';
   const when=c.date?new Date(c.date+'T00:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})+' '+esc(c.start||'')+(c.end?'–'+esc(c.end):''):'date à préciser';
   let btns='';
-  if(c.status==='proposed')btns=`<button type="button" class="mini primary" data-calgo="${t.id}">Créer et envoyer l'invitation</button><button type="button" class="mini" data-calcancel="${t.id}">Annuler</button>`;
+  if(c.status==='proposed')btns=`${c.link?`<a class="mini primary" href="${esc(c.link)}" target="_blank" rel="noopener" title="Ouvre Outlook avec le rendez-vous déjà rempli : vous vérifiez et vous touchez Envoyer">Ouvrir dans Outlook pour valider</a>`:''}<button type="button" class="mini primary" data-calgo="${t.id}">Créer et envoyer l'invitation</button><button type="button" class="mini" data-calcancel="${t.id}">Annuler</button>`;
   if(c.status==='change')btns=`<button type="button" class="mini primary" data-calchg="${t.id}">Appliquer et prévenir les invités</button><button type="button" class="mini" data-calnochg="${t.id}">Ignorer</button>`;
   const canMod=['proposed','sent','confirmed','needs','declined'].includes(c.status);
   const notes=(c.notes||[]).slice(-3).map(n=>`<div class="bnote"><div class="ref">Vous${n.voice?' (voix)':''} · ${esc(n.at)}</div><div>${esc(n.text)}</div>${n.status==='done'?`<div class="bclaude"><b>Claude :</b> ${esc(n.reply||'')}</div>`:'<div class="ref">⏳ Claude prépare la modification… (prochain passage de la routine)</div>'}</div>`).join('');
@@ -1147,7 +1147,7 @@ function agGo(v){
 (()=>{let x0=0,y0=0;document.addEventListener('touchstart',e=>{if(f.tab==='focus'&&agSpan===1&&e.touches.length===1){x0=e.touches[0].clientX;y0=e.touches[0].clientY}},{passive:true});
 document.addEventListener('touchend',e=>{if(f.tab!=='focus'||agSpan!==1||!e.changedTouches.length||e.target.closest('#agSheet'))return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;if(Math.abs(dx)>80&&Math.abs(dy)<50)agGo(dx<0?'1':'-1')},{passive:true})})();
 /* ===== Réglages : roue de l'onglet et paramètres généraux (routines et demandes) ===== */
-const VER='v72';
+const VER='v73';
 let tabSetOpen=false;
 const settingsDoc=()=>PLAN.find(x=>x.id==='_settings');
 const setOf=()=>settingsDoc()||{routines:{},features:{},hours:{}};
