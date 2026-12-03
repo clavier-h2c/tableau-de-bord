@@ -744,7 +744,19 @@ function rapportBox(t){
   if(!featOn('rapport')||t.arch||t.col==='done')return '';
   const notes=(t.rapport||[]).slice(-3).map(n=>`<div class="bnote"><div class="ref">Vous${n.voice?' (voix)':''} · ${esc(n.at)}</div><div>${esc(n.text)}</div>${n.status==='done'?`<div class="bclaude"><b>Claude :</b> ${esc(n.reply||'')}</div>`:'<div class="ref">⏳ Claude traite votre compte rendu… (prochain passage de la routine)</div>'}</div>`).join('');
   return `<div class="oralbox"><b>🎤 J'ai traité cette tâche (appel, réponse de vive voix…)</b><div class="ref">Dites ce que vous avez fait et répondu, et si vous attendez un retour. Claude archive la carte, ou la met en « En attente de réponse », et garde le contexte.</div><textarea data-rapnote="${t.id}" rows="2" placeholder="Par exemple : j'ai appelé Bastien, c'est OK pour le dépôt, rien de plus à attendre">${esc(rapDraft[t.id]||'')}</textarea><div class="actions"><button type="button" class="mini" data-rapmic="${t.id}">🎤 Dicter</button><button type="button" class="mini primary" data-rapsend="${t.id}">Envoyer à Claude</button></div>${notes}</div>`;
-}const sayText=s=>{try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(String(s||'').slice(0,1200));u.lang='fr-FR';u.rate=1.0;speechSynthesis.speak(u)}catch(_){toast('Lecture à voix haute non disponible ici')}};
+}/* Lecture à voix haute du contexte COMPLET (v78) : plus de coupure à 1200 caractères, lecture en morceaux enchaînés, dates dites à l'oral */
+const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+const spokenFr=s=>String(s||'').replace(/https?:\/\/\S+/g,' ').replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g,(m,d,mo,y)=>(+d===1?'1er':+d)+' '+(MOIS_FR[+mo-1]||mo)+' '+y).replace(/\b(\d{1,2})\/(\d{1,2})\b/g,(m,d,mo)=>(+mo>=1&&+mo<=12)?((+d===1?'1er':+d)+' '+MOIS_FR[+mo-1]):m).replace(/\b(\d{1,2}):(\d{2})\b/g,(m,h,mi)=>(+h)+' heures'+(mi==='00'?'':' '+(+mi))).replace(/\s*€/g,' euros').replace(/\s{2,}/g,' ');
+function sayLong(text){
+  try{
+    speechSynthesis.cancel();
+    const parts=[];String(text||'').split(/\n+/).forEach(line=>{const sents=spokenFr(line).split(/(?<=[.!?;:])\s+/);let cur='';sents.forEach(x=>{if((cur+' '+x).length>230&&cur){parts.push(cur.trim());cur=x}else cur=(cur+' '+x).trim()});if(cur.trim())parts.push(cur.trim())});
+    if(!parts.length){toast('Rien à lire pour cette carte');return}
+    toast('Lecture du contexte complet : '+parts.length+' morceaux (⏹ Stop pour arrêter)');
+    parts.forEach(p=>{const u=new SpeechSynthesisUtterance(p);u.lang='fr-FR';u.rate=1.0;speechSynthesis.speak(u)});
+  }catch(_){toast('Lecture à voix haute non disponible ici')}
+}
+const sayText=s=>{try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(String(s||'').slice(0,1200));u.lang='fr-FR';u.rate=1.0;speechSynthesis.speak(u)}catch(_){toast('Lecture à voix haute non disponible ici')}};
 function dictInto(sel,btn,sink,key){
   if(dRec){try{dRec.stop()}catch(_){}dRec=null;return}
   if(!SRC_){toast('Dictée non disponible ici : utilisez le micro 🎤 du clavier de l\'iPhone.');return}
@@ -765,7 +777,7 @@ document.addEventListener('click',e=>{
   if(b=g('data-calnochg')){const t=task(b.dataset.calnochg);if(t&&t.cal){t.cal.status=t.cal.prevStatus||'sent';delete t.cal.change;render()}return}
   if(b=g('data-calmic')){dictInto('[data-calnote="'+b.dataset.calmic+'"]',b,v=>{calDraft[b.dataset.calmic]=v},'c'+b.dataset.calmic);return}
   if(b=g('data-calsend')){const t=task(b.dataset.calsend),txt=(calDraft[b.dataset.calsend]||'').trim();if(!t||!t.cal||!txt){toast('Écrivez ou dictez d\'abord votre demande');return}t.cal.notes=t.cal.notes||[];t.cal.notes.push({id:String(Date.now()),at:nowStr(),text:txt,voice:!!voiceFlag['c'+t.id],status:'pending'});calDraft[t.id]='';voiceFlag['c'+t.id]=false;render();toast('Envoyé à Claude : il prépare la modification et vous demande confirmation.');return}
-  if(b=g('data-orallire')){const t=task(b.dataset.orallire);if(t){sayText([t.title,t.avis,t.ctxThread].filter(Boolean).join('. ').replace(/\s+/g,' '));}return}
+  if(b=g('data-orallire')){const t=task(b.dataset.orallire);if(t){sayLong((t.title?t.title+'.\n':'')+(t.ctxThread?'Historique complet de la conversation, date par date.\n'+t.ctxThread:(t.avis||'Pas de contexte enregistré pour cette carte.')))}return}
   if(b=g('data-oralstop')){try{speechSynthesis.cancel()}catch(_){}return}
   if(b=g('data-oralmic')){dictInto('[data-oralnote="'+b.dataset.oralmic+'"]',b,v=>{oralDraft[b.dataset.oralmic]=v},'o'+b.dataset.oralmic);return}
   if(b=g('data-oralsend')){const t=task(b.dataset.oralsend),txt=(oralDraft[b.dataset.oralsend]||'').trim();if(!t||!txt){toast('Écrivez ou dictez d\'abord votre consigne');return}t.oral=t.oral||[];t.oral.push({id:String(Date.now()),at:nowStr(),text:txt,voice:!!voiceFlag['o'+t.id],status:'pending'});oralDraft[t.id]='';voiceFlag['o'+t.id]=false;render();toast('Envoyé à Claude : il prépare la réponse et vous prévient (aucun mail n\'est envoyé).');return}
@@ -1155,7 +1167,7 @@ function agGo(v){
 (()=>{let x0=0,y0=0;document.addEventListener('touchstart',e=>{if(f.tab==='focus'&&agSpan===1&&e.touches.length===1){x0=e.touches[0].clientX;y0=e.touches[0].clientY}},{passive:true});
 document.addEventListener('touchend',e=>{if(f.tab!=='focus'||agSpan!==1||!e.changedTouches.length||e.target.closest('#agSheet'))return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;if(Math.abs(dx)>80&&Math.abs(dy)<50)agGo(dx<0?'1':'-1')},{passive:true})})();
 /* ===== Réglages : roue de l'onglet et paramètres généraux (routines et demandes) ===== */
-const VER='v77';
+const VER='v78';
 let tabSetOpen=false;
 const settingsDoc=()=>PLAN.find(x=>x.id==='_settings');
 const setOf=()=>settingsDoc()||{routines:{},features:{},hours:{}};
