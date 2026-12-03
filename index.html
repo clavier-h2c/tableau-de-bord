@@ -446,7 +446,7 @@ aside h3{font:600 12px var(--f-body);margin:0;text-transform:uppercase;letter-sp
 <div id="sheetBg"></div>
 <button type="button" id="fab" aria-label="Nouvelle tâche">+</button>
 <button type="button" id="micFab" aria-label="Demander à Claude (dicter)" title="Demander à Claude : dictez une tâche, un rendez-vous, une modification…">🎤</button>
-<style>#refFab{position:fixed;left:max(16px,env(safe-area-inset-left,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));width:52px;height:52px;border-radius:50%;border:0;background:var(--accent);color:var(--accent-fg);font-size:26px;line-height:1;box-shadow:0 6px 18px rgba(0,0,0,.35);z-index:25;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}#refFab:active{transform:scale(.94)}#refFab.spin span{display:inline-block;animation:refspin .8s linear infinite}@keyframes refspin{to{transform:rotate(360deg)}}</style>
+<style>body::after{content:'';display:block;height:96px}#refFab{position:fixed;left:max(16px,env(safe-area-inset-left,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));width:52px;height:52px;border-radius:50%;border:0;background:var(--accent);color:var(--accent-fg);font-size:26px;line-height:1;box-shadow:0 6px 18px rgba(0,0,0,.35);z-index:25;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}#refFab:active{transform:scale(.94)}#refFab.spin span{display:inline-block;animation:refspin .8s linear infinite}@keyframes refspin{to{transform:rotate(360deg)}}</style>
 <button type="button" id="refFab" aria-label="Tout rafraîchir" title="Tout rafraîchir : recharge toutes les données et cherche une nouvelle version de l'appli"><span>⟳</span></button>
 
 <script>
@@ -952,7 +952,7 @@ setTimeout(async()=>{let granted=false;try{if(navigator.permissions&&navigator.p
 let cmdText='';
 function cmdOpen(txt){
   cmdText=txt!=null?txt:cmdText;const s=$('cmdSheet');if(!s)return;s.hidden=false;
-  s.innerHTML=`<div class="agtop"><b>🎤 Votre demande à Claude</b><button type="button" class="mini" data-cmdclose="1">Fermer ✕</button></div><div class="ref">Dites ce que vous voulez : ajouter une tâche, créer ou modifier un rendez-vous, reclasser ou terminer une carte… Relisez, corrigez si besoin, puis envoyez. Les invitations ne partent qu'avec votre bouton de confirmation.</div><textarea id="cmdTa" rows="9" style="min-height:36vh;font-size:19px;line-height:1.45;padding:12px" placeholder="Par exemple : ajoute un rendez-vous jeudi à 14 h avec Marc et Léa au 12 rue Centrale à Lyon">${esc(cmdText)}</textarea><div class="ref">Touchez le texte pour le corriger au clavier avant d'envoyer.</div><div class="actions"><button type="button" class="mini" id="cmdMic">🎤 Dicter</button><button type="button" class="mini" data-cmdclear="1">Effacer</button><button type="button" class="mini primary" data-cmdsend="1">Envoyer à Claude</button><button type="button" class="mini" data-newtask="1">＋ Écrire une tâche à la main</button></div>`;
+  s.innerHTML=`<div class="agtop"><b>🎤 Votre demande à Claude</b><button type="button" class="mini" data-cmdclose="1">Fermer ✕</button></div><div class="ref">Dites ce que vous voulez : ajouter une tâche, créer ou modifier un rendez-vous, reclasser ou terminer une carte… Relisez, corrigez si besoin, puis envoyez. Les invitations ne partent qu'avec votre bouton de confirmation.</div><textarea id="cmdTa" rows="9" style="display:block;width:100%;box-sizing:border-box;min-height:36vh;font-family:inherit;font-size:19px;line-height:1.45;padding:12px;background:var(--surface2,#222);color:inherit" placeholder="Par exemple : ajoute un rendez-vous jeudi à 14 h avec Marc et Léa au 12 rue Centrale à Lyon">${esc(cmdText)}</textarea><div class="ref">Touchez le texte pour le corriger au clavier avant d'envoyer.</div><div class="actions"><button type="button" class="mini" id="cmdMic">🎤 Dicter</button><button type="button" class="mini" data-cmdclear="1">Effacer</button><button type="button" class="mini primary" data-cmdsend="1">Envoyer à Claude</button><button type="button" class="mini" data-newtask="1">＋ Écrire une tâche à la main</button></div>`;
 }
 function cmdStart(){cmdOpen('');if(!SRC_){toast('Dictée non disponible ici : utilisez le micro 🎤 du clavier de l\'iPhone.');return}dictInto('#cmdTa',$('cmdMic'),v=>{cmdText=v},'cmd')}
 function cmdSend(){
@@ -1148,7 +1148,7 @@ function agGo(v){
 (()=>{let x0=0,y0=0;document.addEventListener('touchstart',e=>{if(f.tab==='focus'&&agSpan===1&&e.touches.length===1){x0=e.touches[0].clientX;y0=e.touches[0].clientY}},{passive:true});
 document.addEventListener('touchend',e=>{if(f.tab!=='focus'||agSpan!==1||!e.changedTouches.length||e.target.closest('#agSheet'))return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;if(Math.abs(dx)>80&&Math.abs(dy)<50)agGo(dx<0?'1':'-1')},{passive:true})})();
 /* ===== Réglages : roue de l'onglet et paramètres généraux (routines et demandes) ===== */
-const VER='v74';
+const VER='v75';
 let tabSetOpen=false;
 const settingsDoc=()=>PLAN.find(x=>x.id==='_settings');
 const setOf=()=>settingsDoc()||{routines:{},features:{},hours:{}};
