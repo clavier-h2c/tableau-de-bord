@@ -766,7 +766,7 @@ function dictInto(sel,btn,sink,key){
   try{r.start();btn.textContent='⏹ Arrêter'}catch(_){dRec=null}
 }
 /* Workflow : un appui en dehors de la fiche ouverte la ferme */
-document.addEventListener('click',e=>{if(!agKey)return;const s=document.getElementById('agSheet');if(!s||s.hidden)return;const path=e.composedPath?e.composedPath():[];if(path.some(n=>n&&(n.id==='agSheet'||(n.dataset&&n.dataset.agb!==undefined))))return;agClose()});
+document.addEventListener('click',e=>{if(!agKey)return;const s=document.getElementById('agSheet');if(!s||s.hidden)return;const path=e.composedPath?e.composedPath():[];if(path.some(n=>n&&(n.id==='agSheet'||n.id==='anBg'||n.id==='edTbg'||(n.dataset&&n.dataset.agb!==undefined))))return;agClose()});
 document.addEventListener('input',e=>{const t=e.target;if(!t||!t.dataset)return;if(t.dataset.rapnote)rapDraft[t.dataset.rapnote]=t.value;if(t.dataset.calnote)calDraft[t.dataset.calnote]=t.value;if(t.dataset.oralnote)oralDraft[t.dataset.oralnote]=t.value});
 document.addEventListener('click',e=>{
   const g=a=>e.target.closest('['+a+']');let b;
@@ -1167,7 +1167,7 @@ function agGo(v){
 (()=>{let x0=0,y0=0;document.addEventListener('touchstart',e=>{if(f.tab==='focus'&&agSpan===1&&e.touches.length===1){x0=e.touches[0].clientX;y0=e.touches[0].clientY}},{passive:true});
 document.addEventListener('touchend',e=>{if(f.tab!=='focus'||agSpan!==1||!e.changedTouches.length||e.target.closest('#agSheet'))return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;if(Math.abs(dx)>80&&Math.abs(dy)<50)agGo(dx<0?'1':'-1')},{passive:true})})();
 /* ===== Réglages : roue de l'onglet et paramètres généraux (routines et demandes) ===== */
-const VER='v78';
+const VER='v79';
 let tabSetOpen=false;
 const settingsDoc=()=>PLAN.find(x=>x.id==='_settings');
 const setOf=()=>settingsDoc()||{routines:{},features:{},hours:{}};
@@ -1907,11 +1907,11 @@ async function sync(){
   st.textContent='.annots{margin:8px 0 4px;display:flex;flex-direction:column;gap:5px}.an{display:flex;align-items:flex-start;gap:6px;padding:7px 9px;border:1px solid rgba(127,127,127,.45);border-radius:9px;font-size:15px;line-height:1.35}.an label{display:flex;align-items:flex-start;gap:8px;flex:1;min-width:0;cursor:pointer}.an input{margin-top:3px;width:18px;height:18px;flex:none}.an span{flex:1;min-width:0;overflow-wrap:anywhere}.an.on{background:rgba(46,160,67,.22);border-color:#2ea043}.an.on span{text-decoration:line-through;opacity:.85}.anx{flex:none;border:0;background:transparent;color:inherit;font-size:18px;line-height:1;opacity:.55;padding:0 4px;cursor:pointer}.anadd{align-self:flex-start}#anBg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:61;display:flex;align-items:flex-end;justify-content:center}#anBg[hidden]{display:none}#anBx{width:100%;max-width:560px;background:var(--bg,#fff);color:var(--fg,#111);border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px))}#anBx textarea{display:block;width:100%;box-sizing:border-box;font-family:inherit;font-size:17px;padding:10px;border-radius:10px;border:1px solid rgba(127,127,127,.5);background:transparent;color:inherit}#anBx .actions{margin-top:10px;display:flex;gap:8px;justify-content:flex-end}';
   document.head.appendChild(st);
   const bg=document.createElement('div');bg.id='anBg';bg.hidden=true;
-  bg.innerHTML='<div id="anBx" role="dialog" aria-label="Nouvelle annotation"><div class="ref"><b>Nouvelle annotation</b></div><textarea id="anTa" rows="3" placeholder="Une petite chose à faire ou à retenir pour cette carte"></textarea><div class="actions"><button type="button" class="mini" id="anNo">Annuler</button><button type="button" class="mini primary" id="anOk">Ajouter</button></div></div>';
+  bg.innerHTML='<div id="anBx" role="dialog" aria-label="Nouvelle annotation"><div class="ref"><b>Nouvelle annotation</b></div><textarea id="anTa" rows="3" placeholder="Une petite chose à faire ou à retenir pour cette carte"></textarea><div class="actions"><button type="button" class="mini" id="anMic">🎤 Dicter</button><button type="button" class="mini" id="anNo">Annuler</button><button type="button" class="mini primary" id="anOk">Ajouter</button></div></div>';
   document.body.appendChild(bg);
   let cur=null;
-  const close=()=>{bg.hidden=true;cur=null};
-  const add=()=>{const t=cur&&tasks.find(x=>String(x.id)===String(cur));const v=document.getElementById('anTa').value.replace(/\s+/g,' ').trim();if(t&&v){t.annots=t.annots||[];t.annots.push({id:String(Date.now()),t:v,d:false,at:nowStr()});close();render()}else close()};
+  const close=()=>{try{if(dRec){dRec.stop();dRec=null}}catch(_){dRec=null}const m=document.getElementById('anMic');if(m)m.textContent='🎤 Dicter';bg.hidden=true;cur=null};
+  const add=()=>{try{if(dRec){dRec.stop();dRec=null}}catch(_){dRec=null}const t=cur&&tasks.find(x=>String(x.id)===String(cur));const v=document.getElementById('anTa').value.replace(/\s+/g,' ').trim();if(t&&v){t.annots=t.annots||[];t.annots.push({id:String(Date.now()),t:v,d:false,at:nowStr()});close();render()}else close()};
   document.addEventListener('change',e=>{const c=e.target;if(c&&c.dataset&&c.dataset.anchk){const p=c.dataset.anchk.split('|'),t=tasks.find(v=>String(v.id)===p[0]),x=t&&(t.annots||[]).find(v=>String(v.id)===p[1]);if(x){x.d=c.checked;x.at=nowStr();render()}}});
   document.addEventListener('click',e=>{
     const b=e.target.closest&&e.target.closest('[data-anadd],[data-andel]');
@@ -1919,6 +1919,7 @@ async function sync(){
       if(b.dataset.anadd){cur=b.dataset.anadd;bg.hidden=false;const ta=document.getElementById('anTa');ta.value='';setTimeout(()=>ta.focus(),60);e.preventDefault();return}
       if(b.dataset.andel){const p=b.dataset.andel.split('|'),t=tasks.find(v=>String(v.id)===p[0]);if(t&&t.annots){t.annots=t.annots.filter(v=>String(v.id)!==p[1]);render()}return}
     }
+    if(e.target.id==='anMic'){dictInto('#anTa',e.target,()=>{},'an');return}
     if(e.target.id==='anOk'){add();return}
     if(e.target.id==='anNo'||e.target===bg)close();
   });
