@@ -843,11 +843,17 @@ function focusItem(it,time,full){
 }/* Place les tâches dans les créneaux libres, dans l'ordre d'importance, avec 5 min de pause entre deux tâches */
 function schedule(x,L,notToday){
   const n=new Date(),nm=n.getHours()*60+n.getMinutes(),start=Math.ceil(nm/5)*5;
-  const wins=(x.past&&!notToday)?[]:x.free.map(f=>({s:notToday?f[0]:Math.max(f[0],start),e:f[1]})).filter(w=>w.e-w.s>=10).map(w=>({e:w.e,cur:w.s}));
+  let wins=(x.past&&!notToday)?[]:x.free.map(f=>({s:notToday?f[0]:Math.max(f[0],start),e:f[1]})).filter(w=>w.e-w.s>=10).map(w=>({e:w.e,cur:w.s}));
   const placed=[],un=[];
-  for(const it of L){const d=estOf(it),w=wins.find(w=>w.e-w.cur>=d);if(w){placed.push({it,s:w.cur,e:w.cur+d});w.cur+=d+5}else un.push(it)}
+  /* v81 : tâches posées à une heure précise par glisser-déposer (p.pat) : placées d'abord, le reste s'organise autour */
+  const fixedL=(x.past&&!notToday)?[]:L.filter(i=>patOf(i)!=null&&patOf(i)>=x.start&&patOf(i)<x.end);
+  fixedL.forEach(it=>{const d=estOf(it),s=patOf(it);placed.push({it,s,e:Math.min(s+d,x.end)});wins=carveWins(wins,s,s+d)});
+  for(const it of L){if(fixedL.includes(it))continue;const d=estOf(it),w=wins.find(w=>w.e-w.cur>=d);if(w){placed.push({it,s:w.cur,e:w.cur+d});w.cur+=d+5}else un.push(it)}
   return {placed,un};
 }
+/* heure posée à la main (v81) : valable seulement pour le jour prévu ; fenêtres libres amputées d'un créneau occupé */
+const patOf=i=>{const p=i&&i.p;return (p&&p.pat!=null&&(!p.pday||p.pday===ymd(new Date())))?+p.pat:null};
+function carveWins(wins,fs,fe){const out=[];for(const w of wins){if(fe<=w.cur||fs>=w.e){out.push(w);continue}if(fs-w.cur>=10)out.push({e:fs,cur:w.cur});if(w.e-fe>=10)out.push({e:w.e,cur:fe})}return out}
 function setEst(key,v){const it=planItems().find(i=>i.key===key)||agFind(key);if(!it||!v)return;ensureDoc(it).est=v;render();if(agKey)agOpen(agKey)}
 function renderFocus(rest){
   const items=planItems(),sorted=l=>items.filter(i=>i.level===l).sort((a,b)=>((a.p&&a.p.order)||99)-((b.p&&b.p.order)||99)||b.score-a.score);
@@ -867,7 +873,7 @@ function renderFocus(rest){
     const L=sorted(k),n=L.length,over=q0&&n>q0;
     return `<section class="col fsec${over?' fover':''}"><h2><span>${esc(l)}</span><span class="hd"><span>${q0?n+'/'+q0:n}</span></span></h2><div class="note">${esc(d)}${over?' · Trop chargé : déplacez-en une.':''}</div>`+(L.map(i=>focusItem(i)).join('')||'<div class="empty">Rien ici</div>')+`</section>`}).join('');
 }/* ===== Onglet Agenda : la journée heure par heure (réunions + tâches), à faire défiler, avec fiche d'action au toucher ===== */
-const PXH=150;let agDate=ymd(new Date()),agKey='',agMap={},agScrolled=false;
+const PXH=150;let agDate=ymd(new Date()),agKey='',agMap={},agScrolled=false,AGG=null;
 function agFind(key){const m=agMap[key];return m&&m.it?m.it:null}
 function agBuild(date){
   const td=ymd(new Date()),isToday=date===td,H=['matin','aprem'].map(h=>{const x=halfInfo(h,date);const n=new Date();x.past=isToday&&(n.getHours()*60+n.getMinutes()>=x.end);return x});
@@ -882,7 +888,10 @@ function agBuild(date){
     /* tâches programmées ce jour-là par le bilan (pday), ou échéance ce jour-là si elles n'ont pas été reprogrammées */
     const its=planItems().filter(i=>{const q=i.p&&i.p.pday;return q?q===date:i.cs[0].date===date}).map(i=>({...i,level:'day'})).sort((a,b)=>b.score-a.score);
     const wins=H.map(x=>x.free.map(f=>({e:f[1],cur:f[0]}))),used=[0,0],caps=H.map(x=>Math.max(1,x.freeMin));
-    for(const it of its){const d=estOf(it);let done=false;for(const hi of [0,1].sort((a,b)=>used[a]/caps[a]-used[b]/caps[b]||a-b)){const w=wins[hi].find(w=>w.e-w.cur>=d);if(w){placed.push({it,s:w.cur,e:w.cur+d});w.cur+=d+5;used[hi]+=d;done=true;break}}if(!done)un.push(it)}
+    /* v81 : tâches posées à une heure précise ce jour-là (glisser-déposer) */
+    const fixedD=its.filter(i=>i.p&&i.p.pat!=null&&i.p.pday===date);
+    fixedD.forEach(it=>{const d=estOf(it),pat=+it.p.pat,hi=pat<H[1].start?0:1;placed.push({it,s:pat,e:pat+d});wins[hi]=carveWins(wins[hi],pat,pat+d);used[hi]+=d});
+    for(const it of its.filter(i=>!fixedD.includes(i))){const d=estOf(it);let done=false;for(const hi of [0,1].sort((a,b)=>used[a]/caps[a]-used[b]/caps[b]||a-b)){const w=wins[hi].find(w=>w.e-w.cur>=d);if(w){placed.push({it,s:w.cur,e:w.cur+d});w.cur+=d+5;used[hi]+=d;done=true;break}}if(!done)un.push(it)}
   }
   return {isToday,H,evs,allday,placed,un};
 }
@@ -1121,6 +1130,7 @@ function renderAgenda(){
     else{const p=x.p,t=p.it.cs[0];agMap[x.k]={it:p.it,s:p.s,e:p.e};
       g+=`<div class="agb tk ${t.urgence}${isT&&p.e<nm?' past':''}" data-agb="${x.k}" style="top:${x.top}px;height:${x.h}px;left:${pc(x.di)};width:calc(${(100/N).toFixed(3)}% - 3px)"><b>${esc(p.it.bundle?(p.it.p.title||'Petites tâches rapides'):t.title)}</b><small>${hhmm(p.s)}–${hhmm(p.e)} · ${fmtMin(p.e-p.s)}${multi?'':' · '+esc(t.societe||'')}${(t.annots&&t.annots.length)?' · 📝 '+t.annots.filter(a=>a.d).length+'/'+t.annots.length:''}</small>${multi?'':(p.it.p&&p.it.p.why?`<small class="why">${esc(p.it.p.why)}</small>`:'')+(t.mail&&t.mail.from?`<small class="why">De ${esc(t.mail.from)}</small>`:'')+((t.annots&&t.annots.length)?`<small class="why" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t.annots.map(a=>(a.d?'✅ ':'☐ ')+esc(a.t)).join('  ·  ')}</small>`:'')}</div>`}
   });
+  AGG={y,S,E,N,dates};
   const hasToday=dates.includes(td);
   if(hasToday&&nm>=S*60&&nm<=E*60){const di=dates.indexOf(td);g+=`<div class="agnow2" id="agNow" style="top:${Math.round(y(nm))}px;left:${multi?pc(di):'0'};width:${pc(1)}"></div>`}
   /* en-têtes des jours */
@@ -1128,7 +1138,7 @@ function renderAgenda(){
   const head=multi?`<div class="aghd" style="grid-template-columns:repeat(${N},1fr)">${B.map((b,di)=>{const dt=new Date(dates[di]+'T00:00'),off=b.H.every(x=>x.off);return `<button type="button" class="aghd1${dates[di]===td?' tod':''}${off?' off':''}" data-agpick="${dates[di]}"><b>${wd[dt.getDay()]} ${dt.getDate()}</b><small>${off?'non travaillé':b.evs.length+' réun. · '+b.placed.length+' tâche'+(b.placed.length>1?'s':'')}</small></button>`}).join('')}</div>`:'';
   const allRow=B.some(b=>b.allday&&b.allday.length)?(multi?`<div class="agallrow" style="grid-template-columns:repeat(${N},1fr)">${B.map(b=>`<div>${(b.allday||[]).map(e=>`<span class="calb cal-${calOf(e.c).k}" title="${esc(e.t)}">${esc(e.t)}</span>`).join('')}</div>`).join('')}</div>`:`<div class="agall">${B[0].allday.map(e=>`<span><span class="calb cal-${calOf(e.c).k}">${esc(calOf(e.c).l)}</span> Journée entière : <b>${esc(e.t)}</b></span>`).join('')}</div>`):'';
   const un=[];B.forEach((b,di)=>b.un.forEach((it,i)=>un.push({it,di,i})));
-  const unHtml=un.length?`<div class="ref" style="margin-top:12px"><b>À caser (ne tient pas dans les créneaux libres) :</b></div><div class="agun">${un.map(u=>{const key=u.di+'u'+u.i;agMap[key]={it:u.it};const dt=new Date(dates[u.di]+'T00:00');return `<button type="button" class="mini" data-agb="${key}">${multi?wd[dt.getDay()]+' '+dt.getDate()+' · ':''}${esc(u.it.cs[0].title.slice(0,42))} · ${fmtMin(estOf(u.it))}</button>`}).join('')}</div>`:'';
+  const unHtml=un.length?`<div class="ref" style="margin-top:12px"><b>À caser (ne tient pas dans les créneaux libres) :</b></div><div class="agun">${un.map(u=>{const key=u.di+'u'+u.i;agMap[key]={it:u.it};const dt=new Date(dates[u.di]+'T00:00');return `<button type="button" class="mini agdr" data-agb="${key}" data-agdrag="${key}" title="Touchez pour ouvrir ; faites glisser sur la grille pour la placer à une heure">⠿ ${multi?wd[dt.getDay()]+' '+dt.getDate()+' · ':''}${esc(u.it.cs[0].title.slice(0,42))} · ${fmtMin(estOf(u.it))}</button>`}).join('')}</div>`:'';
   const d0=new Date(dates[0]+'T00:00'),d1=new Date(dates[N-1]+'T00:00');
   const title=multi?d0.toLocaleDateString('fr-FR',{day:'numeric',month:'short'})+' – '+d1.toLocaleDateString('fr-FR',{day:'numeric',month:'short'}):d0.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})+(hasToday?' · aujourd\'hui':'');
   const seg=`<div class="agseg" role="group" aria-label="Durée affichée">${[[1,'Jour'],[3,'3 jours'],[7,'Semaine']].map(([v,l])=>`<button type="button" data-agspan="${v}" aria-pressed="${agSpan===v}">${l}</button>`).join('')}</div>`;
@@ -1167,7 +1177,7 @@ function agGo(v){
 (()=>{let x0=0,y0=0;document.addEventListener('touchstart',e=>{if(f.tab==='focus'&&agSpan===1&&e.touches.length===1){x0=e.touches[0].clientX;y0=e.touches[0].clientY}},{passive:true});
 document.addEventListener('touchend',e=>{if(f.tab!=='focus'||agSpan!==1||!e.changedTouches.length||e.target.closest('#agSheet'))return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;if(Math.abs(dx)>80&&Math.abs(dy)<50)agGo(dx<0?'1':'-1')},{passive:true})})();
 /* ===== Réglages : roue de l'onglet et paramètres généraux (routines et demandes) ===== */
-const VER='v80';
+const VER='v81';
 let tabSetOpen=false;
 const settingsDoc=()=>PLAN.find(x=>x.id==='_settings');
 const setOf=()=>settingsDoc()||{routines:{},features:{},hours:{}};
@@ -1900,6 +1910,47 @@ async function sync(){
     if(e.target.id==='edNo'||e.target===bg){close()}
   });
   document.addEventListener('keydown',e=>{if(!bg.hidden){if(e.key==='Escape')close();else if(e.key==='Enter'&&(e.metaKey||e.ctrlKey))save()}});
+})();
+/* Glisser-déposer d'une tâche « À caser » sur la grille du Workflow (v81) : la tâche est posée à l'heure lâchée (p.pat, p.pday, p.slot) ; souris et doigt (Pointer Events) */
+(function(){
+  const st=document.createElement('style');
+  st.textContent='.agdr{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}#agGhost{position:fixed;z-index:90;pointer-events:none;padding:7px 11px;border-radius:10px;background:var(--accent,#2d7ff9);color:var(--accent-fg,#fff);font-size:14px;font-weight:600;max-width:70vw;box-shadow:0 8px 22px rgba(0,0,0,.4);opacity:.95}#agDropLine{position:absolute;left:0;right:0;height:0;border-top:3px dashed #2ea043;z-index:70;pointer-events:none}#agDropLine span{position:absolute;right:4px;top:-22px;background:#2ea043;color:#fff;font-size:12px;font-weight:700;padding:2px 7px;border-radius:8px}body.agdragging{overscroll-behavior:none}';
+  document.head.appendChild(st);
+  let drag=null;
+  const minAt=y=>{if(!AGG)return null;let best=null,bd=1e9;for(let t=AGG.S*60;t<=AGG.E*60;t+=5){const d=Math.abs(AGG.y(t)-y);if(d<bd){bd=d;best=t}}return best};
+  const target=(cx,cy)=>{const g=document.getElementById('agGrid');if(!g||!AGG)return null;const r=g.getBoundingClientRect();if(cx<r.left||cx>r.right||cy<r.top-4||cy>r.bottom+4)return null;const di=Math.min(AGG.N-1,Math.max(0,Math.floor((cx-r.left)/r.width*AGG.N)));const m=minAt(cy-r.top);return m==null?null:{di,m,y:cy-r.top,g}};
+  const clear=()=>{const gh=document.getElementById('agGhost');if(gh)gh.remove();const l=document.getElementById('agDropLine');if(l)l.remove();document.body.classList.remove('agdragging');drag=null};
+  document.addEventListener('pointerdown',e=>{
+    const b=e.target.closest&&e.target.closest('[data-agdrag]');if(!b||(e.pointerType==='mouse'&&e.button!==0))return;
+    drag={key:b.dataset.agdrag,x0:e.clientX,y0:e.clientY,on:false,label:b.textContent.replace('⠿','').trim(),id:e.pointerId};
+  });
+  document.addEventListener('pointermove',e=>{
+    if(!drag)return;
+    if(!drag.on){if(Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)<9)return;drag.on=true;document.body.classList.add('agdragging');const gh=document.createElement('div');gh.id='agGhost';gh.textContent=drag.label;document.body.appendChild(gh);const sh=document.getElementById('agSheet');if(sh&&!sh.hidden)agClose()}
+    e.preventDefault();
+    const gh=document.getElementById('agGhost');if(gh){gh.style.left=(e.clientX+12)+'px';gh.style.top=(e.clientY-18)+'px'}
+    const tg=target(e.clientX,e.clientY);let l=document.getElementById('agDropLine');
+    if(tg){if(!l){l=document.createElement('div');l.id='agDropLine';tg.g.appendChild(l)}l.style.top=Math.round(AGG.y(tg.m))+'px';l.innerHTML='<span>'+AGG.dates[tg.di].slice(8)+'/'+AGG.dates[tg.di].slice(5,7)+' · '+hhmm(tg.m)+'</span>';if(AGG.N>1){const w=100/AGG.N;l.style.left=(tg.di*w)+'%';l.style.right=((AGG.N-1-tg.di)*w)+'%'}else{l.style.left='0';l.style.right='0'}}
+    else if(l)l.remove();
+    /* défilement automatique près des bords de l'écran */
+    if(e.clientY<90)window.scrollBy(0,-14);else if(e.clientY>innerHeight-90)window.scrollBy(0,14);
+  },{passive:false});
+  const finish=(e,ok)=>{
+    if(!drag)return;const d=drag;
+    if(!d.on){drag=null;return}
+    const tg=ok?target(e.clientX,e.clientY):null;clear();
+    window.__agDragAt=Date.now();
+    if(!tg){toast('Déposez la tâche sur la grille des heures pour la placer');return}
+    const m=agMap[d.key],it=m&&m.it;if(!it)return;
+    const date=AGG.dates[tg.di],td=ymd(new Date()),p=ensureDoc(it);
+    p.pat=tg.m;p.pday=date;p.slot=tg.m<12*60?'matin':'aprem';p.manual=td;
+    if(date===td){p.level='day';p.order=p.order||99}else if(p.level==='reserve')p.level='week';
+    render();toast('Placée à '+hhmm(tg.m)+(date===td?'':' le '+date.slice(8)+'/'+date.slice(5,7))+' : '+(it.bundle?'groupe de tâches':it.cs[0].title.slice(0,40)));
+  };
+  document.addEventListener('pointerup',e=>finish(e,true));
+  document.addEventListener('pointercancel',e=>finish(e,false));
+  /* après un glisser, on ne laisse pas le clic final ouvrir la fiche */
+  document.addEventListener('click',e=>{if(window.__agDragAt&&Date.now()-window.__agDragAt<500&&e.target.closest&&e.target.closest('[data-agb]')){e.stopPropagation();e.preventDefault()}},true);
 })();
 /* Annotations : style, fenêtre de saisie, cocher, supprimer, ajouter */
 (function(){
