@@ -952,7 +952,7 @@ setTimeout(async()=>{let granted=false;try{if(navigator.permissions&&navigator.p
 let cmdText='';
 function cmdOpen(txt){
   cmdText=txt!=null?txt:cmdText;const s=$('cmdSheet');if(!s)return;s.hidden=false;
-  s.innerHTML=`<div class="agtop"><b>🎤 Votre demande à Claude</b><button type="button" class="mini" data-cmdclose="1">Fermer ✕</button></div><div class="ref">Dites ce que vous voulez : ajouter une tâche, créer ou modifier un rendez-vous, reclasser ou terminer une carte… Relisez, corrigez si besoin, puis envoyez. Les invitations ne partent qu'avec votre bouton de confirmation.</div><textarea id="cmdTa" rows="3" placeholder="Par exemple : ajoute un rendez-vous jeudi à 14 h avec Marc et Léa au 12 rue Centrale à Lyon">${esc(cmdText)}</textarea><div class="actions"><button type="button" class="mini" id="cmdMic">🎤 Dicter</button><button type="button" class="mini primary" data-cmdsend="1">Envoyer à Claude</button><button type="button" class="mini" data-newtask="1">＋ Écrire une tâche à la main</button></div>`;
+  s.innerHTML=`<div class="agtop"><b>🎤 Votre demande à Claude</b><button type="button" class="mini" data-cmdclose="1">Fermer ✕</button></div><div class="ref">Dites ce que vous voulez : ajouter une tâche, créer ou modifier un rendez-vous, reclasser ou terminer une carte… Relisez, corrigez si besoin, puis envoyez. Les invitations ne partent qu'avec votre bouton de confirmation.</div><textarea id="cmdTa" rows="9" style="min-height:36vh;font-size:19px;line-height:1.45;padding:12px" placeholder="Par exemple : ajoute un rendez-vous jeudi à 14 h avec Marc et Léa au 12 rue Centrale à Lyon">${esc(cmdText)}</textarea><div class="ref">Touchez le texte pour le corriger au clavier avant d'envoyer.</div><div class="actions"><button type="button" class="mini" id="cmdMic">🎤 Dicter</button><button type="button" class="mini" data-cmdclear="1">Effacer</button><button type="button" class="mini primary" data-cmdsend="1">Envoyer à Claude</button><button type="button" class="mini" data-newtask="1">＋ Écrire une tâche à la main</button></div>`;
 }
 function cmdStart(){cmdOpen('');if(!SRC_){toast('Dictée non disponible ici : utilisez le micro 🎤 du clavier de l\'iPhone.');return}dictInto('#cmdTa',$('cmdMic'),v=>{cmdText=v},'cmd')}
 function cmdSend(){
@@ -965,6 +965,7 @@ document.getElementById('micFab').onclick=()=>{if(dRec){try{dRec.stop()}catch(_)
 document.addEventListener('click',e=>{
   if(e.target.closest('#cmdMic')){dictInto('#cmdTa',$('cmdMic'),v=>{cmdText=v},'cmd');return}
   if(e.target.closest('[data-cmdsend]')){cmdSend();return}
+  if(e.target.closest('[data-cmdclear]')){const ta=$('cmdTa');if(ta){ta.value='';cmdText='';ta.focus()}return}
   if(e.target.closest('[data-cmdclose]')){$('cmdSheet').hidden=true;return}
   if(e.target.closest('[data-cmdmic]')){cmdStart();return}
   if(e.target.closest('[data-newtask]')){const cs=document.getElementById('cmdSheet');if(cs)cs.hidden=true;openForm(true);return}
@@ -1147,7 +1148,7 @@ function agGo(v){
 (()=>{let x0=0,y0=0;document.addEventListener('touchstart',e=>{if(f.tab==='focus'&&agSpan===1&&e.touches.length===1){x0=e.touches[0].clientX;y0=e.touches[0].clientY}},{passive:true});
 document.addEventListener('touchend',e=>{if(f.tab!=='focus'||agSpan!==1||!e.changedTouches.length||e.target.closest('#agSheet'))return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;if(Math.abs(dx)>80&&Math.abs(dy)<50)agGo(dx<0?'1':'-1')},{passive:true})})();
 /* ===== Réglages : roue de l'onglet et paramètres généraux (routines et demandes) ===== */
-const VER='v73';
+const VER='v74';
 let tabSetOpen=false;
 const settingsDoc=()=>PLAN.find(x=>x.id==='_settings');
 const setOf=()=>settingsDoc()||{routines:{},features:{},hours:{}};
