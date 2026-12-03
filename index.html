@@ -1178,7 +1178,7 @@ function agGo(v){
 (()=>{let x0=0,y0=0;document.addEventListener('touchstart',e=>{if(f.tab==='focus'&&agSpan===1&&e.touches.length===1){x0=e.touches[0].clientX;y0=e.touches[0].clientY}},{passive:true});
 document.addEventListener('touchend',e=>{if(f.tab!=='focus'||agSpan!==1||!e.changedTouches.length||e.target.closest('#agSheet'))return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;if(Math.abs(dx)>80&&Math.abs(dy)<50)agGo(dx<0?'1':'-1')},{passive:true})})();
 /* ===== Réglages : roue de l'onglet et paramètres généraux (routines et demandes) ===== */
-const VER='v83';
+const VER='v84';
 let tabSetOpen=false;
 const settingsDoc=()=>PLAN.find(x=>x.id==='_settings');
 const setOf=()=>settingsDoc()||{routines:{},features:{},hours:{}};
@@ -1782,7 +1782,9 @@ async function dbLoad(){
 function rebuild(){
   const by=c=>[...store.values()].filter(r=>r.col===c&&!r.del).map(r=>JSON.parse(sj(r.data)));
   tasks=by('cards');
-  PENNY.length=0;by('penny').forEach(p=>PENNY.push(p));
+  /* v84 : un montant écrit en texte (« 1 280,98 € ») donnait « NaN € » : on le convertit en nombre */
+  const amt=v=>typeof v==='number'?v:(parseFloat(String(v==null?'':v).replace(/[\s  €]/g,'').replace(',','.'))||0);
+  PENNY.length=0;by('penny').forEach(p=>{p.montant=amt(p.montant);PENNY.push(p)});
   PENNY.sort((a,b)=>String(a.id).localeCompare(String(b.id),'fr',{numeric:true}));
   by('conn').forEach(r=>{const v=SOURCES.find(x=>x.id===r.id);if(v)Object.assign(v,r);else SOURCES.push(r)});
   PLAN.length=0;by('plan').forEach(p=>PLAN.push(p));applyHours();
