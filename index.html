@@ -372,6 +372,7 @@ aside h3{font:600 12px var(--f-body);margin:0;text-transform:uppercase;letter-sp
   <div class="syncpanel" id="syncPanel" hidden></div>
   <div class="briefbar" id="briefBar" hidden></div>
   <div class="briefbar" id="geoBar" hidden></div>
+  <style>/* v86 : « Votre demande à Claude » occupe tout l'écran : rien d'autre n'est cliquable derrière, on ne la ferme qu'avec la croix */#cmdSheet:not([hidden]){display:flex;flex-direction:column;top:0;max-height:none;height:100vh;height:100dvh;border-radius:0;border-top:0;padding:max(14px,env(safe-area-inset-top,0px)) 16px max(18px,env(safe-area-inset-bottom,0px));z-index:100;box-shadow:none;overflow:auto}#cmdSheet #cmdTa{flex:0 0 auto;min-height:20vh}#cmdSheet .cmdx{width:44px;height:44px;border-radius:50%;padding:0;font-size:22px;line-height:1;flex:0 0 auto}#cmdSheet .cmdgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}#cmdSheet .cmdgrid label{display:flex;flex-direction:column;gap:4px;font-size:13px;opacity:.9}#cmdSheet .cmdgrid input,#cmdSheet .cmdgrid select,#cmdSheet .cmdanrow input{font:inherit;font-size:16px;padding:9px 10px;border-radius:9px;border:1px solid rgba(127,127,127,.5);background:transparent;color:inherit;min-width:0;box-sizing:border-box;width:100%}#cmdSheet .cmdanrow{display:flex;gap:8px;align-items:center;margin:4px 0 10px}#cmdSheet .cmdanrow .mini{white-space:nowrap;flex:none}#cmdSheet .cmdcl{display:flex;align-items:center;gap:8px;font-weight:600;margin-top:6px}#cmdSheet .cmdcl input{width:22px;height:22px}#cmdSheet .cmdbtns{display:flex;flex-direction:column;gap:10px;margin-top:auto;padding-top:14px}#cmdSheet .cmdbtns .btn{width:100%;padding:14px;font-size:17px}</style>
   <div class="agsheet" id="cmdSheet" hidden></div>
   <section class="conn" id="conn" aria-label="État des connexions"></section>
 
@@ -979,27 +980,54 @@ document.addEventListener('click',e=>{if(e.target.closest('[data-geomsg]')&&GEO.
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&GEO.on){navigator.geolocation&&navigator.geolocation.getCurrentPosition(p=>{GEO.pos={lat:p.coords.latitude,lon:p.coords.longitude};geoCompute()},()=>{},{maximumAge:30000,timeout:15000})}});
 setInterval(()=>{if(GEO.on&&GEO.pos&&document.visibilityState==='visible')geoCompute()},120000);
 setTimeout(async()=>{let granted=false;try{if(navigator.permissions&&navigator.permissions.query){granted=(await navigator.permissions.query({name:'geolocation'})).state==='granted'}}catch(_){}if(lsGet('tdGeoOn')||(granted&&lsGet('tdGeoOn')!==false)){GEO.on=true;lsSet('tdGeoOn',true);geoWatch();if(!document.getElementById('gPanel').hidden)renderGeneral()}},1500);/* ===== Demande vocale générale à Claude (Workflow) : « ajoute une tâche », « crée un rendez-vous », « modifie ce rendez-vous »… ===== */
-let cmdText='';
+/* v88 : fenêtre unique « Nouvelle tâche » (bouton 🎤 et bouton +) en plein écran : texte dicté ou écrit, société, urgence, date, heure, annotations cochables (vertes), case « Faire analyser par Claude » décochée si on écrit, cochée dès qu'on dicte ; « Ajouter la tâche » crée la carte, « Envoyer à Claude » envoie une demande libre (rendez-vous, modification…) */
+let cmdText='',cmdAnn=[],cmdF={soc:'',urg:'normal',date:'',time:'',cl:false};
+function cmdReset(){cmdText='';cmdAnn=[];cmdF={soc:'',urg:'normal',date:'',time:'',cl:false};voiceFlag['cmd']=false}
+function cmdAnHtml(){return cmdAnn.map(x=>`<div class="an ${x.d?'on':''}"><label><input type="checkbox" data-cmdanchk="${esc(x.id)}" ${x.d?'checked':''}><span>${esc(x.t)}</span></label><button type="button" class="anx" data-cmdandel="${esc(x.id)}" aria-label="Supprimer l'annotation">×</button></div>`).join('')}
+function cmdAnRender(){const b=$('cmdAnList');if(b)b.innerHTML=cmdAnHtml()}
 function cmdOpen(txt){
-  cmdText=txt!=null?txt:cmdText;const s=$('cmdSheet');if(!s)return;s.hidden=false;
-  s.innerHTML=`<div class="agtop"><b>🎤 Votre demande à Claude</b><button type="button" class="mini" data-cmdclose="1">Fermer ✕</button></div><div class="ref">Touchez 🎤 Dicter pour parler : votre demande part à Claude (tâche, rendez-vous, modification, reclassement…). Ou touchez « Écrire une tâche à la main » : la carte est créée sans solliciter Claude. Les invitations ne partent qu'avec votre bouton de confirmation.</div><textarea id="cmdTa" rows="9" style="display:block;width:100%;box-sizing:border-box;min-height:36vh;font-family:inherit;font-size:19px;line-height:1.45;padding:12px;background:var(--surface2,#222);color:inherit" placeholder="Par exemple : ajoute un rendez-vous jeudi à 14 h avec Marc et Léa au 12 rue Centrale à Lyon">${esc(cmdText)}</textarea><div class="ref">Touchez le texte pour le corriger au clavier avant d'envoyer.</div><div class="actions"><button type="button" class="mini" id="cmdMic">🎤 Dicter</button><button type="button" class="mini" data-cmdclear="1">Effacer</button><button type="button" class="mini primary" data-cmdsend="1">Envoyer à Claude</button><button type="button" class="mini" data-newtask="1">＋ Écrire une tâche à la main</button></div>`;
+  if(txt!=null&&txt!==cmdText&&txt!=='')cmdText=txt;const s=$('cmdSheet');if(!s)return;s.hidden=false;
+  const socs=[...new Set(tasks.map(t=>t.societe).filter(Boolean))].sort();
+  s.innerHTML=`<div class="agtop"><b>🎤 Nouvelle tâche</b><button type="button" class="mini cmdx" data-cmdclose="1" aria-label="Fermer" title="Fermer">✕</button></div>
+<textarea id="cmdTa" rows="4" style="display:block;width:100%;box-sizing:border-box;min-height:20vh;font-family:inherit;font-size:19px;line-height:1.45;padding:12px;background:var(--surface2,#222);color:inherit" placeholder="Dictez ou écrivez votre tâche…">${esc(cmdText)}</textarea>
+<div class="actions"><button type="button" class="mini" id="cmdMic">🎤 Dicter</button><button type="button" class="mini" data-cmdclear="1">Effacer</button></div>
+<div class="cmdgrid"><label>Société<input id="cmdSoc" list="cmdSocs" placeholder="Tag société" value="${esc(cmdF.soc)}"><datalist id="cmdSocs">${socs.map(v=>`<option value="${esc(v)}">`).join('')}</datalist></label><label>Urgence<select id="cmdUrg">${[['urgent','Urgent'],['normal','Normal'],['faible','Pas urgent']].map(o=>`<option value="${o[0]}" ${cmdF.urg===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></label><label>Date<input id="cmdDate" type="date" value="${esc(cmdF.date)}"></label><label>Heure<input id="cmdTime" type="time" value="${esc(cmdF.time)}"></label></div>
+<div class="ref"><b>Annotations</b></div><div class="annots" id="cmdAnList">${cmdAnHtml()}</div>
+<div class="cmdanrow"><input id="cmdAnIn" placeholder="Une petite chose à faire ou à retenir"><button type="button" class="mini" data-cmdanadd="1">＋ Annotation</button></div>
+<label class="cmdcl"><input type="checkbox" id="cmdCl" ${cmdF.cl?'checked':''}> Faire analyser par Claude (mail lié, durée, avis, propositions)</label><div class="ref">Décochée si vous écrivez, cochée toute seule si vous dictez.</div>
+<div class="cmdbtns"><button type="button" class="btn" data-cmdadd="1">Ajouter la tâche</button><button type="button" class="btn ghost" data-cmdsend="1">Envoyer à Claude (rendez-vous, modification…)</button></div>`;
 }
-function cmdStart(){cmdOpen('');if(!SRC_){toast('Dictée non disponible ici : utilisez le micro 🎤 du clavier de l\'iPhone.');return}dictInto('#cmdTa',$('cmdMic'),v=>{cmdText=v},'cmd')}
+function cmdStart(){cmdOpen('');if(!SRC_){toast('Dictée non disponible ici : utilisez le micro 🎤 du clavier de l\'iPhone.');return}cmdDict()}
+function cmdDict(){dictInto('#cmdTa',$('cmdMic'),v=>{cmdText=v;cmdF.cl=true;const c=$('cmdCl');if(c)c.checked=true},'cmd')}
+function cmdAnnots(){const at=nowStr();return cmdAnn.map(x=>({id:x.id,t:x.t,d:!!x.d,at}))}
+function cmdAnPush(){const i=$('cmdAnIn');const v=i?i.value.replace(/\s+/g,' ').trim():'';if(!v){if(i)i.focus();return}cmdAnn.push({id:String(Date.now())+String(cmdAnn.length),t:v,d:false});i.value='';cmdAnRender();i.focus()}
+function cmdAdd(){
+  const txt=(($('cmdTa')||{}).value||cmdText).trim();if(!txt){toast('Dictez ou écrivez d\'abord la tâche');return}
+  const i=$('cmdAnIn');if(i&&i.value.trim())cmdAnPush();
+  const urg=cmdF.urg||'normal',cl=!!cmdF.cl,an=cmdAnnots();
+  tasks.push({id:Date.now(),title:txt,societe:cmdF.soc.trim(),urgence:urg,date:cmdF.date,heure:cmdF.time,source:'manuel',col:urg==='urgent'?'urgent':'task',...(an.length?{annots:an}:{}),...(cl?{claude:{status:'pending',raw:txt,voice:!!voiceFlag['cmd'],asked:nowStr()}}:{})});
+  cmdReset();$('cmdSheet').hidden=true;render();toast(cl?'Carte ajoutée : Claude l\'analyse (mail lié, durée, avis) et la complète d\'ici quelques minutes.':(navigator.onLine?'Carte ajoutée':'Carte enregistrée sur le téléphone : envoi dès le retour du réseau'));
+}
 function cmdSend(){
-  const ta=$('cmdTa'),txt=(ta?ta.value:cmdText).trim();if(!txt){toast('Dictez ou écrivez d\'abord votre demande');return}
-  tasks.push({id:Date.now(),title:txt.length>80?txt.slice(0,77)+'…':txt,societe:'',urgence:'normal',date:'',heure:'',source:'manuel',col:'task',claude:{status:'pending',raw:txt,voice:!!voiceFlag['cmd'],asked:nowStr(),cmd:true}});
-  cmdText='';voiceFlag['cmd']=false;$('cmdSheet').hidden=true;render();toast('Envoyé à Claude : il s\'en occupe (prochain passage de la routine, 5 minutes au plus).');
+  const txt=(($('cmdTa')||{}).value||cmdText).trim();if(!txt){toast('Dictez ou écrivez d\'abord votre demande');return}
+  const i=$('cmdAnIn');if(i&&i.value.trim())cmdAnPush();const an=cmdAnnots(),urg=cmdF.urg||'normal';
+  tasks.push({id:Date.now(),title:txt.length>80?txt.slice(0,77)+'…':txt,societe:cmdF.soc.trim(),urgence:urg,date:cmdF.date,heure:cmdF.time,source:'manuel',col:urg==='urgent'?'urgent':'task',...(an.length?{annots:an}:{}),claude:{status:'pending',raw:txt,voice:!!voiceFlag['cmd'],asked:nowStr(),cmd:true}});
+  cmdReset();$('cmdSheet').hidden=true;render();toast('Envoyé à Claude : il s\'en occupe (prochain passage de la routine, 5 minutes au plus).');
 }
-document.addEventListener('input',e=>{if(e.target&&e.target.id==='cmdTa')cmdText=e.target.value});
-/* v85 : le bouton 🎤 en bas à droite ouvre seulement la fenêtre (aucune dictée lancée, rien envoyé à Claude) : on y choisit de dicter avec le micro (alors la demande part à Claude) ou d'écrire une tâche à la main (alors Claude n'est pas sollicité) */
+document.addEventListener('input',e=>{const t=e.target;if(!t)return;if(t.id==='cmdTa')cmdText=t.value;else if(t.id==='cmdSoc')cmdF.soc=t.value;else if(t.id==='cmdDate')cmdF.date=t.value;else if(t.id==='cmdTime')cmdF.time=t.value});
+document.addEventListener('change',e=>{const t=e.target;if(!t)return;if(t.id==='cmdUrg')cmdF.urg=t.value;else if(t.id==='cmdCl')cmdF.cl=t.checked;else if(t.id==='cmdDate')cmdF.date=t.value;else if(t.id==='cmdTime')cmdF.time=t.value;else if(t.dataset&&t.dataset.cmdanchk){const x=cmdAnn.find(v=>v.id===t.dataset.cmdanchk);if(x){x.d=t.checked;cmdAnRender()}}});
+document.addEventListener('keydown',e=>{if(e.target&&e.target.id==='cmdAnIn'&&e.key==='Enter'){e.preventDefault();cmdAnPush()}});
 document.getElementById('micFab').onclick=()=>{if(dRec){try{dRec.stop()}catch(_){}dRec=null}cmdOpen('')};
 document.addEventListener('click',e=>{
-  if(e.target.closest('#cmdMic')){dictInto('#cmdTa',$('cmdMic'),v=>{cmdText=v},'cmd');return}
+  if(e.target.closest('#cmdMic')){cmdDict();return}
+  if(e.target.closest('[data-cmdadd]')){cmdAdd();return}
   if(e.target.closest('[data-cmdsend]')){cmdSend();return}
+  if(e.target.closest('[data-cmdanadd]')){cmdAnPush();return}
+  {const d=e.target.closest('[data-cmdandel]');if(d){cmdAnn=cmdAnn.filter(v=>v.id!==d.dataset.cmdandel);cmdAnRender();return}}
   if(e.target.closest('[data-cmdclear]')){const ta=$('cmdTa');if(ta){ta.value='';cmdText='';ta.focus()}return}
-  if(e.target.closest('[data-cmdclose]')){$('cmdSheet').hidden=true;return}
+  if(e.target.closest('[data-cmdclose]')){try{if(dRec){dRec.stop();dRec=null}}catch(_){dRec=null}$('cmdSheet').hidden=true;return}
   if(e.target.closest('[data-cmdmic]')){cmdStart();return}
-  if(e.target.closest('[data-newtask]')){const cs=document.getElementById('cmdSheet');if(cs)cs.hidden=true;openForm(true);{const nc=$('nClaude');if(nc)nc.checked=false}return}
+  if(e.target.closest('[data-newtask]')){cmdOpen('');return}
 });/* Temps de route et heure de départ au plus tard pour un rendez-vous sans trajet précédent : depuis la position du téléphone (si activée), sinon depuis l'adresse de départ */
 const GOETA={};
 function goOrigin(){if(GEO.on&&GEO.pos)return {pos:GEO.pos,key:'gps'};const h=((settingsDoc()||{}).home||'').trim();return h?{addr:h,key:'home:'+h}:null}
@@ -1180,7 +1208,7 @@ function agGo(v){
 (()=>{let x0=0,y0=0;document.addEventListener('touchstart',e=>{if(f.tab==='focus'&&agSpan===1&&e.touches.length===1){x0=e.touches[0].clientX;y0=e.touches[0].clientY}},{passive:true});
 document.addEventListener('touchend',e=>{if(f.tab!=='focus'||agSpan!==1||!e.changedTouches.length||e.target.closest('#agSheet'))return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;if(Math.abs(dx)>80&&Math.abs(dy)<50)agGo(dx<0?'1':'-1')},{passive:true})})();
 /* ===== Réglages : roue de l'onglet et paramètres généraux (routines et demandes) ===== */
-const VER='v85';
+const VER='v88';
 let tabSetOpen=false;
 const settingsDoc=()=>PLAN.find(x=>x.id==='_settings');
 const setOf=()=>settingsDoc()||{routines:{},features:{},hours:{}};
@@ -1435,7 +1463,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)return;cons
 document.addEventListener('change',e=>{const s=e.target.closest('[data-mv]');if(s&&s.value)move(s.dataset.mv,s.value);const l=e.target.closest('[data-flv]');if(l&&l.value)setLevel(l.dataset.flv,l.value);const fe=e.target.closest('[data-fest]');if(fe)setEst(fe.dataset.fest,+fe.value);const r=e.target.closest('#mode_matin,#mode_aprem');if(r)setMode(r.id==='mode_matin'?'matin':'aprem',+r.value);const hs=e.target.closest('[data-hs]');if(hs){const [hf,i]=hs.dataset.hs.split('.'),v=hhmm(+hs.value);setDayHours(agDate,o=>{o[hf][+i]=v;if(toMin(o[hf][0])>=toMin(o[hf][1])){if(+i===0)o[hf][1]=hhmm(toMin(o[hf][0])+15);else o[hf][0]=hhmm(toMin(o[hf][1])-15)}})}});
 document.addEventListener('input',e=>{const r=e.target.closest&&e.target.closest('[data-hs]');if(r){const b=document.querySelector('[data-hv="'+r.dataset.hs+'"]');if(b)b.textContent=hhmm(+r.value)}});
 function openForm(o){if(!o&&typeof voice!=='undefined'&&voice.on)vEnd(false);$('form').classList.toggle('open',o);$('sheetBg').classList.toggle('open',o);if(o)setTimeout(()=>$('nTitle').focus(),50)}
-$('fab').onclick=()=>openForm(true);
+$('fab').onclick=()=>cmdOpen('');
 $('sheetBg').onclick=()=>openForm(false);
 $('fltBtn').onclick=()=>{const o=$('bar').classList.toggle('open');$('fltBtn').setAttribute('aria-expanded',String(o))};
 $('chips').addEventListener('click',e=>{
