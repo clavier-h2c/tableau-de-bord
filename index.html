@@ -875,7 +875,7 @@ function renderFocus(rest){
     const L=sorted(k),n=L.length,over=q0&&n>q0;
     return `<section class="col fsec${over?' fover':''}"><h2><span>${esc(l)}</span><span class="hd"><span>${q0?n+'/'+q0:n}</span></span></h2><div class="note">${esc(d)}${over?' · Trop chargé : déplacez-en une.':''}</div>`+(L.map(i=>focusItem(i)).join('')||'<div class="empty">Rien ici</div>')+`</section>`}).join('');
 }/* ===== Onglet Agenda : la journée heure par heure (réunions + tâches), à faire défiler, avec fiche d'action au toucher ===== */
-const PXH=150;let agDate=ymd(new Date()),agKey='',agMap={},agScrolled=false,AGG=null;
+const PXH=150;let agDate=ymd(new Date()),agToday=agDate,agKey='',agMap={},agScrolled=false,AGG=null;
 function agFind(key){const m=agMap[key];return m&&m.it?m.it:null}
 function agBuild(date){
   const td=ymd(new Date()),isToday=date===td,H=['matin','aprem'].map(h=>{const x=halfInfo(h,date);const n=new Date();x.past=isToday&&(n.getHours()*60+n.getMinutes()>=x.end);return x});
@@ -888,7 +888,7 @@ function agBuild(date){
     let carry=[];H.forEach(x=>{const L=dayL.filter(i=>x.h==='matin'?(i.p&&i.p.slot==='matin'):!(i.p&&i.p.slot==='matin')).concat(carry);const sc=schedule(x,L);placed.push(...sc.placed);carry=sc.un});un.push(...carry);
   }else{
     /* tâches programmées ce jour-là par le bilan (pday), ou échéance ce jour-là si elles n'ont pas été reprogrammées */
-    const its=planItems().filter(i=>{const q=i.p&&i.p.pday;return q?q===date:i.cs[0].date===date}).map(i=>({...i,level:'day'})).sort((a,b)=>b.score-a.score);
+    const its=planItems().filter(i=>{const q=i.p&&i.p.pday;return q?q===date:(date>=td&&i.cs[0].date===date)}).map(i=>({...i,level:'day'})).sort((a,b)=>b.score-a.score);
     const wins=H.map(x=>x.free.map(f=>({e:f[1],cur:f[0]}))),used=[0,0],caps=H.map(x=>Math.max(1,x.freeMin));
     /* v81 : tâches posées à une heure précise ce jour-là (glisser-déposer) */
     const fixedD=its.filter(i=>i.p&&i.p.pat!=null&&i.p.pday===date);
@@ -1430,6 +1430,8 @@ document.addEventListener('click',e=>{
   else if(x=g('data-ptask')){fromPenny(x.dataset.ptask,'task')}
   else if(x=g('data-nav')){const c=document.querySelector('.col[data-col="'+x.dataset.nav+'"]');if(c)c.scrollIntoView({behavior:'smooth',inline:'start',block:'nearest'})}
 });
+/* v87 : l'appli restée ouverte d'un jour à l'autre repasse sur le jour courant (plus de journée d'hier affichée) */
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;const n=ymd(new Date());if(n!==agToday){if(agDate===agToday)agDate=n;agToday=n;agScrolled=false;try{render()}catch(e){}}});
 document.addEventListener('change',e=>{const s=e.target.closest('[data-mv]');if(s&&s.value)move(s.dataset.mv,s.value);const l=e.target.closest('[data-flv]');if(l&&l.value)setLevel(l.dataset.flv,l.value);const fe=e.target.closest('[data-fest]');if(fe)setEst(fe.dataset.fest,+fe.value);const r=e.target.closest('#mode_matin,#mode_aprem');if(r)setMode(r.id==='mode_matin'?'matin':'aprem',+r.value);const hs=e.target.closest('[data-hs]');if(hs){const [hf,i]=hs.dataset.hs.split('.'),v=hhmm(+hs.value);setDayHours(agDate,o=>{o[hf][+i]=v;if(toMin(o[hf][0])>=toMin(o[hf][1])){if(+i===0)o[hf][1]=hhmm(toMin(o[hf][0])+15);else o[hf][0]=hhmm(toMin(o[hf][1])-15)}})}});
 document.addEventListener('input',e=>{const r=e.target.closest&&e.target.closest('[data-hs]');if(r){const b=document.querySelector('[data-hv="'+r.dataset.hs+'"]');if(b)b.textContent=hhmm(+r.value)}});
 function openForm(o){if(!o&&typeof voice!=='undefined'&&voice.on)vEnd(false);$('form').classList.toggle('open',o);$('sheetBg').classList.toggle('open',o);if(o)setTimeout(()=>$('nTitle').focus(),50)}
