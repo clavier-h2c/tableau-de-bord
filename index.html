@@ -1208,7 +1208,7 @@ function agGo(v){
 (()=>{let x0=0,y0=0;document.addEventListener('touchstart',e=>{if(f.tab==='focus'&&agSpan===1&&e.touches.length===1){x0=e.touches[0].clientX;y0=e.touches[0].clientY}},{passive:true});
 document.addEventListener('touchend',e=>{if(f.tab!=='focus'||agSpan!==1||!e.changedTouches.length||e.target.closest('#agSheet'))return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;if(Math.abs(dx)>80&&Math.abs(dy)<50)agGo(dx<0?'1':'-1')},{passive:true})})();
 /* ===== Réglages : roue de l'onglet et paramètres généraux (routines et demandes) ===== */
-const VER='v91';
+const VER='v92';
 let tabSetOpen=false;
 const settingsDoc=()=>PLAN.find(x=>x.id==='_settings');
 const setOf=()=>settingsDoc()||{routines:{},features:{},hours:{}};
@@ -2150,6 +2150,6 @@ render();
 </script>
 <script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
 /* Ouvrir le mail dans l'application Outlook de l'iPhone : copie l'objet, tente la recherche dans l'appli, sinon ouvre l'appli */
-document.addEventListener('click',e=>{const b=e.target.closest('[data-olapp]');if(!b)return;e.preventDefault();e.stopPropagation();const t=tasks.find(v=>String(v.id)===b.dataset.olapp);if(!t)return;const q=((t.mail&&t.mail.subject)||t.title||'').replace(/^\s*(re|tr|fw|fwd)\s*:\s*/i,'').replace(/\s*\([^)]*\)\s*$/,'');try{navigator.clipboard&&navigator.clipboard.writeText(q)}catch(_){}let left=false;const v=()=>{if(document.hidden)left=true};document.addEventListener('visibilitychange',v);location.href='ms-outlook://search?query='+encodeURIComponent(q);setTimeout(()=>{document.removeEventListener('visibilitychange',v);if(!left&&!document.hidden)location.href='ms-outlook://'},1500)},true);
+document.addEventListener('click',e=>{const b=e.target.closest('[data-olapp]');if(!b)return;e.preventDefault();e.stopPropagation();const t=tasks.find(v=>String(v.id)===b.dataset.olapp);if(!t)return;const q=((t.mail&&t.mail.subject)||t.title||'').replace(/^\s*(re|tr|fw|fwd)\s*:\s*/i,'').replace(/\s*\([^)]*\)\s*$/,'');copyText(q,'Objet copié : dans Outlook, touchez 🔍 puis Coller');setTimeout(()=>{location.href='ms-outlook://'},1300)},true);
 </script>
 </body></html>
