@@ -306,6 +306,7 @@ aside h3{font:600 12px var(--f-body);margin:0;text-transform:uppercase;letter-sp
 .syncbtn{font:600 12px var(--f-body);border:1px solid var(--line);background:var(--surface2);color:var(--fg);border-radius:6px;padding:4px 10px;cursor:pointer}
 [hidden]{display:none!important}
 .dtxt{border-top:1px solid var(--line);padding-top:4px}
+.ctxflat{margin:8px 0 10px}
 .dtxt summary{cursor:pointer;font-weight:600;font-size:13px;min-height:40px;display:flex;align-items:center;color:var(--accent)}
 .dpre{white-space:pre-wrap;font:inherit;background:var(--surface2);border-radius:8px;padding:10px;margin:6px 0;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
 #colnav,#fab,#fltBtn,#sheetBg{display:none}
@@ -533,7 +534,7 @@ function personOf(t){
   if(n)for(const p of PEOPLE.values())if(norm(p.name||'')===n)return p;
   return null;
 }
-function ctxBox(t){
+function ctxBox(t,flat){
   if(!t.mail)return '';
   const p=personOf(t);
   if(!t.ctxThread&&!p)return '';
@@ -545,6 +546,7 @@ function ctxBox(t){
     if(p.profile)h+=`<pre class="dpre">${esc(p.profile)}</pre>`;
     if(hist.length)h+=`<div class="ref"><b>Ses mails, du plus récent au plus ancien</b></div><pre class="dpre">${esc(hist.map(x=>x.date+' · '+x.subject+(x.resume?'\n   '+x.resume:'')).join('\n'))}</pre>`;
   }else h+=`<div class="ref" style="margin-top:10px">Dossier de l'expéditeur : pas encore constitué (la prochaine passe de la routine le crée).</div>`;
+  if(flat)return `<div class="ctxflat" data-ctx="${t.id}">${h}</div>`;
   return `<details class="dtxt" data-ctx="${t.id}" ${openCtx.has(String(t.id))?'open':''}><summary>Voir le contexte (conversation + expéditeur)</summary>${h}</details>`;
 }
 /* ===== Onglet Focus : 4 tâches par jour (la 4e peut regrouper 4 petites tâches), 3 par semaine, 3 par mois, 3 par an. Ne modifie jamais les cartes : le tableau reste intact. ===== */
@@ -1281,7 +1283,7 @@ function agGo(v){
 (()=>{let x0=0,y0=0;document.addEventListener('touchstart',e=>{if(f.tab==='focus'&&agSpan===1&&e.touches.length===1){x0=e.touches[0].clientX;y0=e.touches[0].clientY}},{passive:true});
 document.addEventListener('touchend',e=>{if(f.tab!=='focus'||agSpan!==1||!e.changedTouches.length||e.target.closest('#agSheet'))return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;if(Math.abs(dx)>80&&Math.abs(dy)<50)agGo(dx<0?'1':'-1')},{passive:true})})();
 /* ===== Réglages : roue de l'onglet et paramètres généraux (routines et demandes) ===== */
-const VER='v95';
+const VER='v96';
 let tabSetOpen=false;
 const settingsDoc=()=>PLAN.find(x=>x.id==='_settings');
 const setOf=()=>settingsDoc()||{routines:{},features:{},hours:{}};
@@ -1430,12 +1432,12 @@ function card(t){
   const lastU=t.urlLast||t.url;
   const h3Folder=/\/mail\/[^/?]+\/id\//.test(lastU||'');
   const mailBtn=t.mail?(t.mail.noDraft?(lastU?(h3Folder?`<a class="mini primary" href="${esc(lastU.replace(/\/id\/[^?]+/,''))}" target="_blank" rel="noopener" title="Outlook ouvre le dossier où le mail est rangé : il y est en haut de la liste">Ouvrir le dossier du mail</a>`:`<a class="mini primary" href="${esc(lastU)}" target="_blank" rel="noopener">Ouvrir le mail</a>`):''):(t.draftUrl?`<a class="mini primary" href="${esc(IOS&&lastU?lastU:t.draftUrl)}" target="_blank" rel="noopener">${IOS&&lastU?'Ouvrir le mail et son brouillon':'Ouvrir le brouillon'}</a>`:`<button class="mini primary" data-draft="${t.id}">Ouvrir le brouillon</button>`)):'';
-  const mailMore=t.mail?`<div class="actions">${t.mail?`<button type="button" class="mini" data-olapp="${t.id}" title="Ouvre le mail dans l'application Outlook du téléphone (l'objet est copié pour la recherche)">📱 App Outlook</button><button type="button" class="mini" data-copysubj="${t.id}" title="Copier l'objet du mail Outlook">📋 Copier l'objet</button>`:''}${t.url?`<a class="mini" href="${esc(h3Folder?t.url.replace(/\/id\/[^?]+/,''):t.url)}" target="_blank" rel="noopener">${h3Folder?'Dossier du mail':'Mail d\'origine'}</a>`:`<button class="mini" data-orig="${t.id}">Mail d'origine</button>`}${h3Folder?`<button type="button" class="mini primary" data-copytitle="${t.id}" title="Copie l'objet : collez-le dans la recherche d'Outlook pour ouvrir le mail exact">Copier l'objet à chercher</button>`:''}</div>${t.draftText?draftBox(t):''}${ctxBox(t)}<div class="ref">De ${esc(t.mail.from)} · dossier : ${esc(t.mail.folder)}</div>`:'';
+  const mailMore=t.mail?`<div class="actions">${t.mail&&!featOn('oral')?`<button type="button" class="mini" data-olapp="${t.id}" title="Ouvre le mail dans l'application Outlook du téléphone (l'objet est copié pour la recherche)">📱 App Outlook</button><button type="button" class="mini" data-copysubj="${t.id}" title="Copier l'objet du mail Outlook">📋 Copier l'objet</button>`:''}${t.url?`<a class="mini" href="${esc(h3Folder?t.url.replace(/\/id\/[^?]+/,''):t.url)}" target="_blank" rel="noopener">${h3Folder?'Dossier du mail':'Mail d\'origine'}</a>`:`<button class="mini" data-orig="${t.id}">Mail d'origine</button>`}${h3Folder?`<button type="button" class="mini primary" data-copytitle="${t.id}" title="Copie l'objet : collez-le dans la recherche d'Outlook pour ouvrir le mail exact">Copier l'objet à chercher</button>`:''}</div>${t.draftText?draftBox(t):''}<div class="ref">De ${esc(t.mail.from)} · dossier : ${esc(t.mail.folder)}</div>`:'';
   const r=t.ref?`<span class="ref">${esc(t.ref)}</span>`:'';
   const chk=t.arch?`<input type="checkbox" id="c${t.id}" checked disabled aria-label="Terminée">`:`<input type="checkbox" id="c${t.id}" data-chk="${t.id}" aria-label="Terminer et archiver">`;
   const mv=t.arch?'':`<select class="mvsel" data-mv="${t.id}" aria-label="Déplacer cette carte"><option value="">Déplacer vers…</option>${COLS.filter(([k])=>k!==t.col&&!(k==='mail'&&!isMail(t))&&!(k==='task'&&isMail(t))).map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('')}</select>`;
   const main=t.arch?`<button class="mini" data-res="${t.id}">Restaurer</button>`:`${mailBtn}${featOn('oral')?`${t.mail?`<button type="button" class="mini" data-olapp="${t.id}" title="Ouvre le mail dans l'application Outlook du téléphone (l'objet est copié pour la recherche)">📱 App Outlook</button><button type="button" class="mini" data-copysubj="${t.id}" title="Copier l'objet du mail Outlook">📋 Copier l'objet</button>`:''}<button type="button" class="mini" data-rapport="${t.id}" title="Dire à Claude ce que vous avez fait, ou ce qu'il doit faire" aria-label="Dire à Claude">🎤 Dire à Claude</button>`:''}<button type="button" class="mini" data-report="${t.id}" title="Reporter cette carte à un autre jour" aria-label="Reporter">⏰ Reporter</button>`;
-  const more=`${claudeBox(t)}${calBox(t)}${oralBox(t)}${mailMore}${t.pennyId&&!t.arch?`<button class="mini" data-back="${t.id}">Remettre dans les factures</button>`:''}<div class="actions">${mv}<button class="mini" data-del="${t.id}" aria-label="Supprimer">Supprimer</button></div>`;
+  const more=`${t.mail?ctxBox(t,true):''}${claudeBox(t)}${calBox(t)}${oralBox(t)}${mailMore}${t.pennyId&&!t.arch?`<button class="mini" data-back="${t.id}">Remettre dans les factures</button>`:''}<div class="actions">${mv}<button class="mini" data-del="${t.id}" aria-label="Supprimer">Supprimer</button></div>`;
   return `<article class="card ${t.urgence} ${t.arch?'isarch':''}" ${t.arch?'':'draggable="true"'} data-id="${t.id}">
    <div class="row">${chk}${titleEl(t)}${t.arch?'':`<button type="button" class="edtb" data-edtitle="${t.id}" aria-label="Corriger le titre" title="Corriger le titre">✏️</button>`}</div>
    <div class="meta"><span class="pill ${t.urgence}">${URG[t.urgence]}</span><span class="tag">${esc(t.societe||'Sans société')}</span>${t.claude&&t.claude.status==='pending'?'<span class="pill normal">⏳ Claude analyse…</span>':''}<span class="date ${late(t)?'late':''}">${t.arch?'Archivée le '+new Date(t.archAt+'T00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'short'}):(late(t)?'En retard · ':'')+fmt(t)}</span>${t.mail&&t.mail.folder?`<span class="tag" title="Dossier où le mail est rangé" style="background:var(--accent);color:var(--accent-fg)">#${esc(String(t.mail.folder).replace(/\s*\/\s*/g,' › '))}</span>`:''}${t.pj?`<span class="pill normal">PJ à ajouter : ${esc(t.pj)}</span>`:''}</div>
