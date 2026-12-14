@@ -232,6 +232,10 @@ body[data-tab=arch] .plus,body[data-tab=arch] #addBtn,body[data-tab=arch] #micBt
 .card{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--manuel);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;cursor:grab}
 .card.urgent{border-left-color:var(--urgent)} .card.normal{border-left-color:var(--normal)} .card.faible{border-left-color:var(--faible)}
 .card.isarch{opacity:.85;cursor:default}
+.card.lastclk{box-shadow:0 0 0 3px var(--accent),0 8px 22px rgba(0,0,0,.28);background:var(--surface2);position:relative;scroll-margin:40vh 0}
+.card.lastclk::before{content:'▶ Dernière carte ouverte : classez-la';align-self:flex-start;background:var(--accent);color:var(--accent-fg);font-size:12px;font-weight:700;border-radius:999px;padding:2px 10px}
+.card.lastclk.pop{animation:lastpop 1.2s ease-out 2}
+@keyframes lastpop{0%,100%{box-shadow:0 0 0 3px var(--accent),0 8px 22px rgba(0,0,0,.28)}50%{box-shadow:0 0 0 9px var(--accent),0 8px 22px rgba(0,0,0,.28)}}
 .row{display:flex;gap:8px;align-items:flex-start}
 .row input[type=checkbox]{width:18px;height:18px;margin-top:1px;accent-color:var(--accent);flex:none}
 .t{font-weight:500;min-width:0;overflow-wrap:anywhere}
@@ -1293,7 +1297,7 @@ function agGo(v){
 (()=>{let x0=0,y0=0;document.addEventListener('touchstart',e=>{if(f.tab==='focus'&&agSpan===1&&e.touches.length===1){x0=e.touches[0].clientX;y0=e.touches[0].clientY}},{passive:true});
 document.addEventListener('touchend',e=>{if(f.tab!=='focus'||agSpan!==1||!e.changedTouches.length||e.target.closest('#agSheet'))return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;if(Math.abs(dx)>80&&Math.abs(dy)<50)agGo(dx<0?'1':'-1')},{passive:true})})();
 /* ===== Réglages : roue de l'onglet et paramètres généraux (routines et demandes) ===== */
-const VER='v97';
+const VER='v98';
 let tabSetOpen=false;
 const settingsDoc=()=>PLAN.find(x=>x.id==='_settings');
 const setOf=()=>settingsDoc()||{routines:{},features:{},hours:{}};
@@ -1448,7 +1452,7 @@ function card(t){
   const mv=t.arch?'':`<select class="mvsel" data-mv="${t.id}" aria-label="Déplacer cette carte"><option value="">Déplacer vers…</option>${COLS.filter(([k])=>k!==t.col&&!((k==='mail'||k==='info')&&!isMail(t))&&!(k==='task'&&isMail(t))).map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('')}</select>`;
   const main=t.arch?`<button class="mini" data-res="${t.id}">Restaurer</button>`:`${mailBtn}${featOn('oral')?`${t.mail?`<button type="button" class="mini" data-olapp="${t.id}" title="Ouvre le mail dans l'application Outlook du téléphone (l'objet est copié pour la recherche)">📱 App Outlook</button><button type="button" class="mini" data-copysubj="${t.id}" title="Copier l'objet du mail Outlook">📋 Copier l'objet</button>`:''}<button type="button" class="mini" data-rapport="${t.id}" title="Dire à Claude ce que vous avez fait, ou ce qu'il doit faire" aria-label="Dire à Claude">🎤 Dire à Claude</button>`:''}<button type="button" class="mini" data-report="${t.id}" title="Reporter cette carte à un autre jour" aria-label="Reporter">⏰ Reporter</button>`;
   const more=`${t.mail?threadBox(t):''}${t.mail?ctxBox(t,true):''}${claudeBox(t)}${calBox(t)}${oralBox(t)}${mailMore}${t.pennyId&&!t.arch?`<button class="mini" data-back="${t.id}">Remettre dans les factures</button>`:''}<div class="actions">${mv}<button class="mini" data-del="${t.id}" aria-label="Supprimer">Supprimer</button></div>`;
-  return `<article class="card ${t.urgence} ${t.arch?'isarch':''}" ${t.arch?'':'draggable="true"'} data-id="${t.id}">
+  return `<article class="card ${t.urgence} ${t.arch?'isarch':''}${String(t.id)===lastCardId()?' lastclk':''}" ${t.arch?'':'draggable="true"'} data-id="${t.id}">
    <div class="row">${chk}${titleEl(t)}${t.arch?'':`<button type="button" class="edtb" data-edtitle="${t.id}" aria-label="Corriger le titre" title="Corriger le titre">✏️</button>`}</div>
    <div class="meta"><span class="pill ${t.urgence}">${URG[t.urgence]}</span><span class="tag">${esc(t.societe||'Sans société')}</span>${t.claude&&t.claude.status==='pending'?'<span class="pill normal">⏳ Claude analyse…</span>':''}<span class="date ${late(t)?'late':''}">${t.arch?'Archivée le '+new Date(t.archAt+'T00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'short'}):(late(t)?'En retard · ':'')+fmt(t)}</span>${t.mail&&t.mail.folder?`<span class="tag" title="Dossier où le mail est rangé" style="background:var(--accent);color:var(--accent-fg)">#${esc(String(t.mail.folder).replace(/\s*\/\s*/g,' › '))}</span>`:''}${t.pj?`<span class="pill normal">PJ à ajouter : ${esc(t.pj)}</span>`:''}</div>
    ${annotBox(t)}
@@ -1546,6 +1550,32 @@ document.addEventListener('click',e=>{
 });
 /* v87 : l'appli restée ouverte d'un jour à l'autre repasse sur le jour courant (plus de journée d'hier affichée) */
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;const n=ymd(new Date());if(n!==agToday){if(agDate===agToday)agDate=n;agToday=n;agScrolled=false;try{render()}catch(e){}}});
+/* v98 : dernière carte cliquée. On la mémorise, on la met en surbrillance, et quand on revient sur l'application (après avoir ouvert un mail, par exemple) on la recentre au milieu de l'écran pour pouvoir la reclasser tout de suite. */
+function lastCardId(){try{const o=JSON.parse(localStorage.getItem('tdLastCard')||'null');return o&&o.id&&Date.now()-o.at<432000000?String(o.id):''}catch(e){return ''}}
+function lastCardSave(o){try{localStorage.setItem('tdLastCard',JSON.stringify(o))}catch(e){}}
+function lastCardMark(id){document.querySelectorAll('.card.lastclk').forEach(x=>{if(x.dataset.id!==String(id)){x.classList.remove('lastclk','pop')}});const a=document.querySelector('.card[data-id="'+id+'"]');if(a)a.classList.add('lastclk');return a}
+document.addEventListener('click',e=>{
+  const c=e.target.closest&&e.target.closest('.card[data-id]');if(!c||c.classList.contains('isarch'))return;
+  const el=e.target;if(el.closest('select,input[type=checkbox],[data-del],[data-chk],[data-res]'))return;
+  const id=c.dataset.id,out=!!(el.closest('a[href]')||el.closest('[data-olapp],[data-draft],[data-orig]'));
+  lastCardSave({id:id,at:Date.now(),tab:f.tab,pending:out});
+  lastCardMark(id);
+},true);
+let lastGoTry=0;
+function lastCardGo(){
+  let o=null;try{o=JSON.parse(localStorage.getItem('tdLastCard')||'null')}catch(e){}
+  if(!o||!o.pending||Date.now()-o.at>432000000)return;
+  if(o.tab&&o.tab!==f.tab&&['board','focus','arch'].includes(o.tab)){f.tab=o.tab;try{render()}catch(e){}}
+  let n=0;const go=()=>{
+    const a=lastCardMark(o.id);
+    if(a){a.scrollIntoView({behavior:'smooth',block:'center',inline:'center'});a.classList.add('pop');o.pending=false;lastCardSave(o);setTimeout(()=>a.classList.remove('pop'),2600);return}
+    if(++n<20)setTimeout(go,300);
+  };go();
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){setTimeout(lastCardGo,350)}});
+window.addEventListener('pageshow',()=>setTimeout(lastCardGo,600));
+window.addEventListener('focus',()=>setTimeout(lastCardGo,350));
+window.addEventListener('load',()=>setTimeout(lastCardGo,900));
 document.addEventListener('change',e=>{const s=e.target.closest('[data-mv]');if(s&&s.value)move(s.dataset.mv,s.value);const l=e.target.closest('[data-flv]');if(l&&l.value)setLevel(l.dataset.flv,l.value);const fe=e.target.closest('[data-fest]');if(fe)setEst(fe.dataset.fest,+fe.value);const r=e.target.closest('#mode_matin,#mode_aprem');if(r)setMode(r.id==='mode_matin'?'matin':'aprem',+r.value);const hs=e.target.closest('[data-hs]');if(hs){const [hf,i]=hs.dataset.hs.split('.'),v=hhmm(+hs.value);setDayHours(agDate,o=>{o[hf][+i]=v;if(toMin(o[hf][0])>=toMin(o[hf][1])){if(+i===0)o[hf][1]=hhmm(toMin(o[hf][0])+15);else o[hf][0]=hhmm(toMin(o[hf][1])-15)}})}});
 document.addEventListener('input',e=>{const r=e.target.closest&&e.target.closest('[data-hs]');if(r){const b=document.querySelector('[data-hv="'+r.dataset.hs+'"]');if(b)b.textContent=hhmm(+r.value)}});
 function openForm(o){if(!o&&typeof voice!=='undefined'&&voice.on)vEnd(false);$('form').classList.toggle('open',o);$('sheetBg').classList.toggle('open',o);if(o)setTimeout(()=>$('nTitle').focus(),50)}
