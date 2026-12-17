@@ -451,6 +451,7 @@ aside h3{font:600 12px var(--f-body);margin:0;text-transform:uppercase;letter-sp
     <aside id="pennyAside" aria-label="Factures Pennylane reçues">
       <h2>Factures Pennylane reçues</h2>
       <p class="note">Les notifications arrivent dans le dossier ARCHIVE PENNYLANE de chaque boîte (clavierbache.fr et h3xgroup.com), rangées à chaque passe horaire. Aucune carte n'est créée pour les retards de paiement ni pour les factures d'achat à vérifier, sauf celles de H2C. Le ✓ veut dire « je n'ai pas besoin d'en savoir plus » : la ligne disparaît d'ici, rien n'est validé dans Pennylane. Glissez une ligne sur une colonne du tableau pour en faire une carte.</p>
+      <input id="pennyQ" type="search" placeholder="Rechercher une facture : société, fournisseur, montant, date…" enterkeyhint="search" aria-label="Rechercher dans les factures Pennylane" autocomplete="off" style="width:100%;min-height:44px;margin:6px 0;box-sizing:border-box">
       <div style="overflow-x:auto"><table class="tbl" id="pennyTbl"></table></div>
       <button type="button" class="mini" id="pennyShow" hidden></button>
       <p class="note">Montants lus dans les notifications Pennylane rangées dans ARCHIVE PENNYLANE (boîte clavierbache.fr ; la boîte h3xgroup.com sera ajoutée quand elle sera traitée). Cliquer sur une ligne ouvre la notification dans Outlook ; son bouton « Vérifier la facture » mène à la facture dans Pennylane. Si un mail est déplacé, la routine met son lien à jour à la passe suivante. Une carte créée depuis une facture peut y revenir : bouton « Remettre dans les factures » ou glisser la carte ici.</p>
@@ -1303,7 +1304,7 @@ function agGo(v){
 (()=>{let x0=0,y0=0;document.addEventListener('touchstart',e=>{if(f.tab==='focus'&&agSpan===1&&e.touches.length===1){x0=e.touches[0].clientX;y0=e.touches[0].clientY}},{passive:true});
 document.addEventListener('touchend',e=>{if(f.tab!=='focus'||agSpan!==1||!e.changedTouches.length||e.target.closest('#agSheet'))return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;if(Math.abs(dx)>80&&Math.abs(dy)<50)agGo(dx<0?'1':'-1')},{passive:true})})();
 /* ===== Réglages : roue de l'onglet et paramètres généraux (routines et demandes) ===== */
-const VER='v102';
+const VER='v103';
 let tabSetOpen=false;
 const settingsDoc=()=>PLAN.find(x=>x.id==='_settings');
 const setOf=()=>settingsDoc()||{routines:{},features:{},hours:{}};
@@ -1872,15 +1873,25 @@ renderConn();
 /* Factures Pennylane reçues : ✓ = ne plus afficher ; glisser sur une colonne = créer une carte ; une carte peut y revenir */
 const PENNY=[];
 let pennyShowAll=false;
+/* v103 : recherche dans les factures. Chaque mot tapé (même un bout de mot, sans tenir compte des accents ni des majuscules) doit se trouver dans la ligne : société, fournisseur, référence, type, date, montant. La recherche porte aussi sur les factures déjà traitées. */
+let pennyQ='';
+function pennyHay(p,eur){
+  const d=p.date?new Date(p.date+'T00:00'):null,ok=d&&!isNaN(d);
+  const m=Number(p.montant)||0;
+  return norm([p.soc,p.four,p.ref,p.type,p.date,ok?d.toLocaleDateString('fr-FR'):'',ok?d.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'}):'',String(m).replace('.',','),m.toFixed(2).replace('.',','),eur.format(m).replace(/\s/g,' '),eur.format(m).replace(/\s/g,''),p.state==='new'?'à voir':'traitée'].map(x=>x==null?'':String(x)).join(' | '));
+}
 function renderPenny(){
   queueMicrotask(pennyAfter);
   const eur=new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'});
   const list=PENNY.filter(p=>p.state==='new');
-  const shown=pennyShowAll?PENNY:list;
-  const tot=list.reduce((a,p)=>a+p.montant,0);
+  const words=norm(pennyQ).split(/\s+/).filter(Boolean);
+  const found=words.length?PENNY.filter(p=>{const h=pennyHay(p,eur);return words.every(w=>h.includes(w))}):null;
+  const shown=found||(pennyShowAll?PENNY:list);
+  const tot=(found||list).reduce((a,p)=>a+(Number(p.montant)||0),0);
+  if(found&&!found.length){$('pennyTbl').innerHTML=`<tbody><tr><td colspan="3" class="note">Aucune facture ne contient « ${esc(pennyQ.trim())} ».</td></tr></tbody>`;return}
   $('pennyTbl').innerHTML='<thead><tr><th></th><th>Société</th><th class="num">Montant</th></tr></thead><tbody>'+
     shown.map(p=>`<tr class="${p.state==='new'?'':'vdone'}" draggable="${p.state==='new'}" data-pid="${p.id}"><td>${p.state==='new'?`<button type="button" class="vok" data-pv="${p.id}" title="Valider : je n'ai pas besoin d'en savoir plus" aria-label="Valider la facture ${esc(p.four)}">✓</button>`:`<button type="button" class="vok" data-pu="${p.id}" title="Rétablir" aria-label="Rétablir la facture ${esc(p.four)}">↺</button>`}</td><td><a class="pl" draggable="false" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.soc)}<small>${esc(p.four)} · ${esc(p.ref)} · ${new Date(p.date+'T00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'short'})} · ${esc(p.type)}</small></a></td><td class="num"><a class="pl" draggable="false" href="${esc(p.url)}" target="_blank" rel="noopener">${eur.format(p.montant)}</a>${p.state==='new'?`<br><button type="button" class="mini" data-ptask="${p.id}">→ Tâche</button>`:''}</td></tr>`).join('')+
-    `</tbody><tfoot><tr><td></td><td>À voir (${list.length})</td><td class="num">${eur.format(tot)}</td></tr></tfoot>`;
+    `</tbody><tfoot><tr><td></td><td>${found?`Trouvées (${found.length})`:`À voir (${list.length})`}</td><td class="num">${eur.format(tot)}</td></tr></tfoot>`;
 }
 renderPenny();
 function backToPenny(id){
@@ -1897,9 +1908,10 @@ pa.addEventListener('drop',e=>{e.preventDefault();const dd=e.dataTransfer.getDat
 function pennyAfter(){
   const n=PENNY.filter(p=>p.state!=='new').length,b=$('pennyShow');
   if(!b)return;
-  b.hidden=!n;b.textContent=(pennyShowAll?'Masquer':'Afficher')+' les '+n+' traitées';
+  b.hidden=!n||!!pennyQ.trim();b.textContent=(pennyShowAll?'Masquer':'Afficher')+' les '+n+' traitées';
 }
 $('pennyShow').onclick=()=>{pennyShowAll=!pennyShowAll;renderPenny()};
+$('pennyQ').addEventListener('input',e=>{pennyQ=e.target.value;renderPenny()});
 $('pennyTbl').addEventListener('dragstart',e=>{const r=e.target.closest('tr[data-pid]');if(r)e.dataTransfer.setData('text/plain','penny:'+r.dataset.pid)});
 function fromPenny(id,col){
   const p=PENNY.find(v=>v.id==id);if(!p||p.state!=='new')return;
