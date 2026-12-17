@@ -45,10 +45,10 @@ const nextEv = evs.find(e => e.s > hm) || evs.find(e => (e.e || e.s) > hm);
 const inProgress = !!(nextEv && nextEv.s <= hm);
 const tasks = plans
   .filter(p => p.level === 'day')
-  .map(p => { const c = cards[String(p.id)]; return { t: p.title || (c && c.title) || '(sans titre)', o: p.order || 99, e: +p.est || 30, arch: !!(c && c.arch) }; })
+  .map(p => { const c = cards[String(p.id)]; return { t: p.title || (c && c.title) || '(sans titre)', o: p.order || 99, e: +p.est || 30, arch: !!(c && (c.arch || c.mergedInto)) }; })
   .filter(x => !x.arch)
   .sort((a, b) => a.o - b.o);
-const urgent = Object.values(cards).filter(c => c && c.col === 'urgent' && !c.arch).length;
+const urgent = Object.values(cards).filter(c => c && c.col === 'urgent' && !c.arch && !c.mergedInto).length;
 
 const toMin = s => { const a = String(s).split(':'); return (+a[0]) * 60 + (+a[1] || 0); };
 const nowM = now.getHours() * 60 + now.getMinutes();

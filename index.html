@@ -502,7 +502,7 @@ function visible(t){
   if(f.urg&&t.urgence!==f.urg)return false;
   if(f.src.size&&!(f.src.has(t.source)||f.src.has(t.compte)))return false;
   if(f.q){
-    const hay=(t.title+' '+(t.ref||'')+' '+(t.societe||'')+' '+((t.mail&&t.mail.from)||'')+' '+(t.compte||'')+' '+((t.mail&&t.mail.folder)||'')).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+    const hay=(t.title+' '+(t.ref||'')+' '+(t.societe||'')+' '+((t.mail&&t.mail.from)||'')+' '+(t.compte||'')+' '+((t.mail&&t.mail.folder)||'')+' '+kidsOf(t).map(k=>k.title+' '+((k.mail&&k.mail.from)||'')).join(' ')).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
     const words=f.q.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').split(/\s+/).filter(w=>w.length>1);
     if(!words.every(w=>hay.includes(w)))return false;
   }
@@ -915,7 +915,7 @@ document.addEventListener('input',e=>{if(e.target&&e.target.id==='bNote')bDraft=
 document.addEventListener('click',e=>{const b=e.target.closest('[data-copytitle]');if(!b)return;const t=tasks.find(v=>String(v.id)===b.dataset.copytitle);copyText(t&&t.title.replace(/\s*\([^)]*\)\s*$/,''),'Objet copié : collez-le dans la recherche d\'Outlook pour ouvrir le mail exact')});
 const autoScore=t=>Math.min(99,(t.urgence==='urgent'?60:t.urgence==='normal'?35:15)+(late(t)?20:0)+(t.col==='urgent'?10:0));
 function planItems(){
-  const live=tasks.filter(t=>!t.arch&&t.col!=='done'),byId=new Map(live.map(t=>[String(t.id),t])),used=new Set(),out=[];
+  const live=tasks.filter(t=>!t.arch&&t.col!=='done'&&!isKid(t)),byId=new Map(live.map(t=>[String(t.id),t])),used=new Set(),out=[];
   for(const p of PLAN){
     const cs=p.bundle?p.bundle.map(i=>byId.get(String(i))).filter(Boolean):(byId.has(String(p.id))?[byId.get(String(p.id))]:[]);
     if(!cs.length)continue;
@@ -1304,7 +1304,7 @@ function agGo(v){
 (()=>{let x0=0,y0=0;document.addEventListener('touchstart',e=>{if(f.tab==='focus'&&agSpan===1&&e.touches.length===1){x0=e.touches[0].clientX;y0=e.touches[0].clientY}},{passive:true});
 document.addEventListener('touchend',e=>{if(f.tab!=='focus'||agSpan!==1||!e.changedTouches.length||e.target.closest('#agSheet'))return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;if(Math.abs(dx)>80&&Math.abs(dy)<50)agGo(dx<0?'1':'-1')},{passive:true})})();
 /* ===== Réglages : roue de l'onglet et paramètres généraux (routines et demandes) ===== */
-const VER='v103';
+const VER='v104';
 let tabSetOpen=false;
 const settingsDoc=()=>PLAN.find(x=>x.id==='_settings');
 const setOf=()=>settingsDoc()||{routines:{},features:{},hours:{}};
@@ -1449,7 +1449,21 @@ function claudeBox(t){
   return `<details class="dtxt" data-keep="${mk}" ${openMore.has(mk)?'open':''}><summary>Avis de Claude</summary>${t.est?`<div class="ref">Durée estimée : ${fmtMin(+t.est)}</div>`:''}${t.avis?`<pre class="dpre">${esc(t.avis)}</pre>`:''}${t.props&&t.props.length?`<div class="ref"><b>Propositions</b></div><ul class="cprops">${t.props.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}${!t.mail&&t.ctxThread?`<div class="ref"><b>Contexte</b></div><pre class="dpre">${esc(t.ctxThread)}</pre>`:''}${!t.mail&&t.url?`<div class="actions"><a class="mini primary" href="${esc(t.urlLast||t.url)}" target="_blank" rel="noopener">Ouvrir le mail lié</a></div>`:''}</details>`;
 }
 /* v102 : nouveau mail dans le fil d'une carte. bump = 'AAAA-MM-JJ HH:MM' écrit par la routine ; bumpSeen = bump une fois que Cyril a ouvert la carte. */
-function bumpOf(t){return t&&t.bump&&!t.arch&&t.bump!==t.bumpSeen?String(t.bump):''}
+/* v104 : fusion de cartes. La carte absorbée reste une vraie carte (mergedInto = id de la carte qui la reçoit) : elle sort du tableau mais les routines continuent de la tenir à jour (mails, brouillon, fil). La carte qui reçoit l'affiche dans un encadré « Carte fusionnée » ; « Séparer » retire mergedInto. B.merges garde l'état d'avant la fusion pour pouvoir séparer plus tard. */
+const isKid=t=>!!(t&&t.mergedInto&&tasks.some(x=>String(x.id)===String(t.mergedInto)));
+const kidsOf=t=>t?tasks.filter(x=>x.mergedInto&&String(x.mergedInto)===String(t.id)):[];
+const ownBump=t=>t&&t.bump&&t.bump!==t.bumpSeen?String(t.bump):'';
+function bumpOf(t){if(!t||t.arch)return '';let b=ownBump(t);for(const k of kidsOf(t)){const kb=ownBump(k);if(kb>b)b=kb}return b}
+function bumpAlert(t){let b=ownBump(t),a=b?t.alerte:'';for(const k of kidsOf(t)){const kb=ownBump(k);if(kb&&kb>=b){b=kb;a=(k.alerte||'Nouveau mail')+' (carte fusionnée « '+k.title+' »)'}}return a||'Nouveau mail dans cette conversation'}
+function kidBox(t){
+  const ks=kidsOf(t);if(!ks.length)return '';
+  return `<div class="mgkids">${ks.map(k=>{
+    const lu=k.urlLast||k.url;
+    const btns=[k.draftUrl&&!(k.mail&&k.mail.noDraft)?`<a class="mini primary" href="${esc(IOS&&lu?lu:k.draftUrl)}" target="_blank" rel="noopener">${IOS&&lu?'Mail et brouillon':'Brouillon'}</a>`:'',lu?`<a class="mini" href="${esc(lu)}" target="_blank" rel="noopener">Ouvrir le mail</a>`:'',t.arch?'':`<button type="button" class="mini" data-unmerge="${k.id}">↩︎ Séparer</button>`].join('');
+    const an=(k.annots||[]).map(x=>`<div class="an ${x.d?'on':''}"><span>${esc(x.t)}</span></div>`).join('');
+    const ctx=k.ctxThread?`<details class="dtxt"><summary>Contexte de cette conversation</summary><pre class="dpre">${esc(k.ctxThread)}</pre></details>`:'';
+    return `<div class="mgkid${ownBump(k)?' mgnew':''}"><div class="ref"><b>🔗 Carte fusionnée :</b> ${esc(k.title)}${k.mail&&k.mail.from?' · de '+esc(k.mail.from):''}${k.mergedAt?' · depuis le '+esc(String(k.mergedAt).slice(8,10)+'/'+String(k.mergedAt).slice(5,7)):''}</div>${ownBump(k)?`<div class="ref"><b>🔔 ${esc(k.alerte||'Nouveau mail dans cette conversation')}</b></div>`:''}${an?`<div class="annots">${an}</div>`:''}<div class="actions">${btns}</div>${k.mail?threadBox(k):''}${ctx}${k.draftText?draftBox(k):''}</div>`}).join('')}</div>`;
+}
 function card(t){
   /* Outlook Web (boîte h3xgroup.com) supprime la partie « message » d'un lien /mail/{dossier}/id/{conversation} ouvert à froid et affiche seulement le dossier : on l'annonce franchement et on ouvre directement le bon dossier */
   const lastU=t.urlLast||t.url;
@@ -1460,21 +1474,22 @@ function card(t){
   const chk=t.arch?`<input type="checkbox" id="c${t.id}" checked disabled aria-label="Terminée">`:`<input type="checkbox" id="c${t.id}" data-chk="${t.id}" aria-label="Terminer et archiver">`;
   const mv=t.arch?'':`<select class="mvsel" data-mv="${t.id}" aria-label="Déplacer cette carte"><option value="">Déplacer vers…</option>${COLS.filter(([k])=>k!==t.col&&!((k==='mail'||k==='info')&&!isMail(t))&&!(k==='task'&&isMail(t))).map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('')}</select>`;
   const main=t.arch?`<button class="mini" data-res="${t.id}">Restaurer</button>`:`${mailBtn}${featOn('oral')?`${t.mail?`<button type="button" class="mini" data-copysubj="${t.id}" title="Copier l'objet du mail Outlook">📋 Copier l'objet</button>`:''}<button type="button" class="mini" data-rapport="${t.id}" title="Dire à Claude ce que vous avez fait, ou ce qu'il doit faire" aria-label="Dire à Claude">🎤 Dire à Claude</button>`:''}<button type="button" class="mini" data-report="${t.id}" title="Reporter cette carte à un autre jour" aria-label="Reporter">⏰ Reporter</button>`;
-  const more=`${t.mail?ctxBox(t,true):''}${claudeBox(t)}${calBox(t)}${oralBox(t)}${mailMore}${t.pennyId&&!t.arch?`<button class="mini" data-back="${t.id}">Remettre dans les factures</button>`:''}<div class="actions">${mv}<button class="mini" data-del="${t.id}" aria-label="Supprimer">Supprimer</button></div>`;
+  const more=`${t.mail?ctxBox(t,true):''}${claudeBox(t)}${calBox(t)}${oralBox(t)}${mailMore}${t.pennyId&&!t.arch?`<button class="mini" data-back="${t.id}">Remettre dans les factures</button>`:''}<div class="actions">${mv}${t.arch?'':`<button type="button" class="mini" data-mergewith="${t.id}" title="Ranger cette carte dans une autre carte">🔗 Fusionner avec…</button>`}<button class="mini" data-del="${t.id}" aria-label="Supprimer">Supprimer</button></div>`;
   return `<article class="card ${t.urgence} ${t.arch?'isarch':''}${String(t.id)===lastCardId()?' lastclk':''}" ${t.arch?'':'draggable="true"'} data-id="${t.id}">
    <div class="row">${chk}${titleEl(t)}${t.arch?'':`<button type="button" class="edtb" data-edtitle="${t.id}" aria-label="Corriger le titre" title="Corriger le titre">✏️</button>`}</div>
    <div class="meta"><span class="pill ${t.urgence}">${URG[t.urgence]}</span><span class="tag">${esc(t.societe||'Sans société')}</span>${t.claude&&t.claude.status==='pending'?'<span class="pill normal">⏳ Claude analyse…</span>':''}<span class="date ${late(t)?'late':''}">${t.arch?'Archivée le '+new Date(t.archAt+'T00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'short'}):(late(t)?'En retard · ':'')+fmt(t)}</span>${t.mail&&t.mail.folder?`<span class="tag" title="Dossier où le mail est rangé" style="background:var(--accent);color:var(--accent-fg)">#${esc(String(t.mail.folder).replace(/\s*\/\s*/g,' › '))}</span>`:''}${t.pj?`<span class="pill normal">PJ à ajouter : ${esc(t.pj)}</span>`:''}</div>
-   ${bumpOf(t)?`<div class="ref" style="margin:6px 0;padding:6px 8px;border-radius:8px;background:rgba(255,170,0,.18);font-weight:600">🔔 ${esc(t.alerte||'Nouveau mail dans cette conversation')}</div>`:''}
+   ${bumpOf(t)?`<div class="ref" style="margin:6px 0;padding:6px 8px;border-radius:8px;background:rgba(255,170,0,.18);font-weight:600">🔔 ${esc(bumpAlert(t))}</div>`:''}
    ${annotBox(t)}
    <div class="actions">${main}</div>
    ${t.mail&&!t.arch?threadBox(t):''}
+   ${kidBox(t)}
    <details class="more" data-keep="c${t.id}" ${openMore.has('c'+t.id)?'open':''}><summary>Plus</summary><div class="morebody"><div class="ref">${esc(t.compte||SRC[t.source]||'')}${r?' · '+esc(t.ref):''}${t.tagPar?' · tagué par '+esc(t.tagPar):''}${t.reel?' · exemple réel':''}${t.pjOk?' · '+esc(t.pjOk):''}</div>${more}</div></details></article>`;
 }function render(){
   if(f.tab==='agenda')f.tab='focus';
   try{renderBriefBar()}catch(_){}try{renderGeoBar()}catch(_){}
   document.body.dataset.tab=f.tab;{const vs=document.getElementById('vSearch');if(vs){const fc=f.tab==='focus';vs.title=fc?'Dicter une demande à Claude':'Recherche vocale';vs.setAttribute('aria-label',fc?'Demander à Claude':'Rechercher en vocal')}}
   if(typeof renderTabSet==='function')renderTabSet();
-  const live=tasks.filter(t=>!t.arch),arch=tasks.filter(t=>t.arch);
+  const live=tasks.filter(t=>!t.arch&&!isKid(t)),arch=tasks.filter(t=>t.arch&&!isKid(t));
   const socs=[...new Set(tasks.map(t=>t.societe).filter(Boolean))].sort();
   $('fSoc').innerHTML='<option value="">Toutes sociétés</option>'+socs.map(s=>`<option ${f.soc===s?'selected':''}>${esc(s)}</option>`).join('');
   $('socs').innerHTML=socs.map(s=>`<option value="${esc(s)}">`).join('');
@@ -1533,7 +1548,7 @@ document.addEventListener('click',e=>{
   let x;
   if(x=g('data-demo')){e.preventDefault();toast('Version connectée : ouvre '+x.dataset.demo+'.')}
   else if(x=g('data-next')){const t=tasks.find(v=>v.id==x.dataset.next);if(t&&NEXT[t.col])move(t.id,NEXT[t.col])}
-  else if(x=g('data-del')){tasks=tasks.filter(v=>v.id!=x.dataset.del);render()}
+  else if(x=g('data-del')){const ks=kidsOf(tasks.find(v=>v.id==x.dataset.del));ks.forEach(k=>{delete k.mergedInto;delete k.mergedAt});tasks=tasks.filter(v=>v.id!=x.dataset.del);render();if(ks.length)toast(ks.length+' carte(s) fusionnée(s) remise(s) sur le tableau')}
   else if(x=g('data-res')){const t=tasks.find(v=>v.id==x.dataset.res);if(t){t.arch=false;t.archAt=null;if(t.col==='done')t.col=isMail(t)?(t.urgence==='faible'?'info':'mail'):'task';render();toast('Carte remise sur le tableau')}}
   else if(x=g('data-draft')){toast('Version connectée : ouvre directement le brouillon de réponse dans Outlook.')}
   else if(x=g('data-orig')){toast('Version connectée : ouvre le mail d\'origine, même rangé hors de la réception.')}
@@ -1573,7 +1588,7 @@ document.addEventListener('click',e=>{
   lastCardSave({id:id,at:Date.now(),tab:f.tab,pending:out});
   lastCardMark(id);
   /* v102 : ouvrir le mail ou le brouillon d'une carte remontée = nouveau mail vu ; la carte reprend sa place normale (enregistré et synchronisé par render). */
-  if(out){const t=tasks.find(x=>String(x.id)===String(id));if(t&&bumpOf(t)){t.bumpSeen=t.bump;setTimeout(()=>{try{render()}catch(_){}},400)}}
+  if(out){const t=tasks.find(x=>String(x.id)===String(id));if(t&&bumpOf(t)){if(t.bump)t.bumpSeen=t.bump;kidsOf(t).forEach(k=>{if(k.bump)k.bumpSeen=k.bump});setTimeout(()=>{try{render()}catch(_){}},400)}}
 },true);
 let lastGoTry=0;
 function lastCardGo(){
@@ -2131,6 +2146,109 @@ async function sync(){
   /* après un glisser, on ne laisse pas le clic final ouvrir la fiche */
   document.addEventListener('click',e=>{if(window.__agDragAt&&Date.now()-window.__agDragAt<500&&e.target.closest&&e.target.closest('[data-agb]')){e.stopPropagation();e.preventDefault()}},true);
 })();
+/* v104 : fusion de cartes (glisser une carte sur une autre et rester 3 s, ou bouton « Fusionner avec… ») et séparation, même longtemps après */
+(function(){
+  const st=document.createElement('style');
+  st.textContent='.card.mt{outline:3px dashed var(--accent,#1f5f8b);outline-offset:2px;position:relative}.card.mt::after{content:attr(data-mt);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;background:rgba(0,0,0,.55);color:#fff;font-weight:700;font-size:16px;border-radius:inherit;pointer-events:none;z-index:3}.card.mt.armed::after{background:rgba(46,160,67,.85)}.mgkids{margin:8px 0;display:flex;flex-direction:column;gap:6px}.mgkid{border:1px dashed rgba(127,127,127,.6);border-radius:10px;padding:8px}.mgkid.mgnew{border-color:#e6a100;background:rgba(255,170,0,.10)}#mgBg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:62;display:flex;align-items:flex-end;justify-content:center}#mgBg[hidden]{display:none}#mgBx{width:100%;max-width:560px;max-height:85vh;overflow:auto;background:var(--bg,#fff);color:var(--fg,#111);border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));box-sizing:border-box}#mgBx p{margin:8px 0}#mgBx input[type=text],#mgBx input[type=search]{display:block;width:100%;box-sizing:border-box;font-size:17px;padding:10px;border-radius:10px;border:1px solid rgba(127,127,127,.5);background:transparent;color:inherit;margin:6px 0}#mgBx .actions{margin-top:10px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}.mgpick{display:block;width:100%;text-align:left;padding:9px 10px;margin:4px 0;border:1px solid rgba(127,127,127,.45);border-radius:9px;background:transparent;color:inherit;font-size:15px;cursor:pointer}.mgpick small{display:block;opacity:.7}.mgchk{display:flex;gap:8px;align-items:flex-start;padding:6px 0}.mgchk input{width:18px;height:18px;margin-top:2px;flex:none}#mgUndo{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:63;background:#222;color:#fff;padding:10px 12px;border-radius:12px;display:flex;gap:12px;align-items:center;box-shadow:0 4px 18px rgba(0,0,0,.35);max-width:92vw;font-size:15px}#mgUndo[hidden]{display:none}#mgUndo button{background:#fff;color:#111;border:0;border-radius:8px;padding:6px 12px;font-weight:700;cursor:pointer}';
+  document.head.appendChild(st);
+  const bg=document.createElement('div');bg.id='mgBg';bg.hidden=true;bg.innerHTML='<div id="mgBx" role="dialog" aria-modal="true" aria-label="Fusion de cartes"></div>';document.body.appendChild(bg);
+  const ub=document.createElement('div');ub.id='mgUndo';ub.hidden=true;ub.innerHTML='<span id="mgUndoT"></span><button type="button" id="mgUndoB">Annuler</button>';document.body.appendChild(ub);
+  const bx=()=>document.getElementById('mgBx');
+  const byId=id=>tasks.find(x=>String(x.id)===String(id));
+  const close=()=>{bg.hidden=true;bx().innerHTML='';bg._notes=null};
+  let undoFn=null,undoT=0;
+  function undo(msg,fn){undoFn=fn;document.getElementById('mgUndoT').textContent=msg;ub.hidden=false;clearTimeout(undoT);undoT=setTimeout(()=>{ub.hidden=true;undoFn=null},10000)}
+  const RANK={urgent:3,normal:2,faible:1};
+  const canMerge=(a,b)=>!!(a&&b&&String(a.id)!==String(b.id)&&!a.arch&&!b.arch&&!isKid(a)&&!isKid(b));
+  function doMerge(aId,bId,title){
+    const a=byId(aId),b=byId(bId);if(!canMerge(a,b)){toast('Ces deux cartes ne peuvent pas être fusionnées');return}
+    const m={id:String(a.id),at:Date.now(),bPrev:{title:b.title,urgence:b.urgence,date:b.date||'',heure:b.heure||''},bAnnots:(b.annots||[]).map(x=>String(x.id)),bOral:(b.oral||[]).length,bRap:(b.rapport||[]).length};
+    b.title=String(title||'').trim()||b.title;
+    if((RANK[a.urgence]||0)>(RANK[b.urgence]||0))b.urgence=a.urgence;
+    if(a.date&&(!b.date||a.date<b.date)){b.date=a.date;b.heure=a.heure||''}
+    m.after={title:b.title,urgence:b.urgence,date:b.date||'',heure:b.heure||''};
+    kidsOf(a).forEach(k=>{k.mergedInto=b.id});
+    if(a.merges){(b.merges=b.merges||[]).push(...a.merges);delete a.merges}
+    a.mergedInto=b.id;a.mergedAt=nowStr();
+    (b.merges=b.merges||[]).push(m);
+    render();
+    undo('« '+a.title+' » est fusionnée dans « '+b.title+' »',()=>doSplit(a.id,[]));
+  }
+  function postNotes(b,m){
+    const out=[],pre=new Set(m?m.bAnnots:[]);
+    (b.annots||[]).forEach(x=>{if(!pre.has(String(x.id)))out.push({k:'an',key:String(x.id),txt:'Annotation : '+x.t})});
+    (b.oral||[]).forEach((x,i)=>{if(i>=(m?m.bOral:0))out.push({k:'oral',key:i,txt:'Dit à Claude ('+(x.at||'')+') : '+(x.text||'')})});
+    (b.rapport||[]).forEach((x,i)=>{if(i>=(m?m.bRap:0))out.push({k:'rap',key:i,txt:'Compte rendu ('+(x.at||'')+') : '+(x.text||'')})});
+    return out;
+  }
+  function doSplit(kId,picks){
+    const k=byId(kId);if(!k||!k.mergedInto)return;const b=byId(k.mergedInto);
+    delete k.mergedInto;delete k.mergedAt;
+    if(b){
+      const i=(b.merges||[]).findIndex(x=>String(x.id)===String(k.id)),m=i>=0?b.merges[i]:null;
+      const an=new Set(picks.filter(p=>p.k==='an').map(p=>String(p.key)));
+      if(an.size){k.annots=(k.annots||[]).concat((b.annots||[]).filter(x=>an.has(String(x.id))));b.annots=(b.annots||[]).filter(x=>!an.has(String(x.id)))}
+      [['oral','oral'],['rapport','rap']].forEach(([fld,kk])=>{const s=new Set(picks.filter(p=>p.k===kk).map(p=>+p.key));if(s.size){const arr=b[fld]||[];k[fld]=(k[fld]||[]).concat(arr.filter((_,j)=>s.has(j)));b[fld]=arr.filter((_,j)=>!s.has(j))}});
+      if(m){const a=m.after||{},p=m.bPrev||{};if(b.title===a.title&&p.title)b.title=p.title;if(b.urgence===a.urgence&&p.urgence)b.urgence=p.urgence;if((b.date||'')===a.date&&(b.heure||'')===a.heure){b.date=p.date;b.heure=p.heure}b.merges.splice(i,1);if(!b.merges.length)delete b.merges}
+    }
+    render();
+  }
+  function askMerge(aId,bId){
+    const a=byId(aId),b=byId(bId);if(!canMerge(a,b)){toast('Ces deux cartes ne peuvent pas être fusionnées');return}
+    bx().innerHTML=`<div class="ref"><b>Fusionner deux cartes</b></div><p>« ${esc(a.title)} » sera rangée dans « ${esc(b.title)} ». Ses mails, son brouillon et son fil restent suivis, et vous pourrez la séparer plus tard.</p><label class="ref" for="mgTitle">Titre de la carte fusionnée</label><input type="text" id="mgTitle" value="${esc(b.title)}"><div class="actions"><button type="button" class="mini" data-mgno="1">Annuler</button><button type="button" class="mini primary" data-mgok="${esc(String(a.id))}|${esc(String(b.id))}">Fusionner</button></div>`;
+    bg.hidden=false;
+  }
+  function listPick(q){
+    const a=byId(bg.dataset.from),w=norm(q||'').split(/\s+/).filter(Boolean),lab=Object.fromEntries(COLS);
+    const L=tasks.filter(b=>canMerge(a,b)&&(!w.length||w.every(x=>norm(b.title+' '+(b.societe||'')+' '+((b.mail&&b.mail.from)||'')).includes(x))));
+    const el=document.getElementById('mgList');if(el)el.innerHTML=L.map(b=>`<button type="button" class="mgpick" data-mgto="${esc(String(b.id))}">${esc(b.title)}<small>${esc(lab[b.col]||b.col||'')} · ${esc(b.societe||'Sans société')}</small></button>`).join('')||'<div class="ref">Aucune carte</div>';
+  }
+  function askPick(aId){
+    const a=byId(aId);if(!a||a.arch||isKid(a))return;
+    bx().innerHTML=`<div class="ref"><b>Fusionner « ${esc(a.title)} » avec…</b></div><div class="ref">Touchez la carte qui doit la recevoir.</div><input type="search" id="mgQ" placeholder="Chercher une carte" autocomplete="off"><div id="mgList"></div><div class="actions"><button type="button" class="mini" data-mgno="1">Annuler</button></div>`;
+    bg.dataset.from=String(a.id);bg.hidden=false;listPick('');
+  }
+  function askSplit(kId){
+    const k=byId(kId),b=k&&byId(k.mergedInto);if(!k||!b)return;
+    const m=(b.merges||[]).find(x=>String(x.id)===String(k.id)),notes=postNotes(b,m);
+    const back=m&&b.title===(m.after||{}).title&&m.bPrev&&m.bPrev.title&&m.bPrev.title!==b.title;
+    bx().innerHTML=`<div class="ref"><b>Séparer « ${esc(k.title)} »</b></div><p>Elle revient sur le tableau avec ses mails, son brouillon et son fil. « ${esc(b.title)} » ${back?'reprend son titre d\'avant : « '+esc(m.bPrev.title)+' »':'garde son titre'}.</p>${notes.length?`<div class="ref"><b>Notes ajoutées depuis la fusion</b> : cochez celles qui concernent « ${esc(k.title)} ». Les autres restent sur « ${esc(b.title)} ».</div>${notes.map((n,i)=>`<label class="mgchk"><input type="checkbox" data-mgn="${i}"><span>${esc(n.txt)}</span></label>`).join('')}`:''}<div class="actions"><button type="button" class="mini" data-mgno="1">Annuler</button><button type="button" class="mini primary" data-mgsplit="${esc(String(k.id))}">Séparer</button></div>`;
+    bg._notes=notes;bg.hidden=false;
+  }
+  document.addEventListener('click',e=>{
+    const g=s=>e.target.closest&&e.target.closest(s);let x;
+    if(x=g('[data-mergewith]')){e.preventDefault();askPick(x.dataset.mergewith);return}
+    if(x=g('[data-unmerge]')){e.preventDefault();askSplit(x.dataset.unmerge);return}
+    if(x=g('[data-mgto]')){askMerge(bg.dataset.from,x.dataset.mgto);return}
+    if(x=g('[data-mgok]')){const p=x.dataset.mgok.split('|'),ti=(document.getElementById('mgTitle')||{}).value;close();doMerge(p[0],p[1],ti);return}
+    if(x=g('[data-mgsplit]')){const ns=bg._notes||[],picks=[...bx().querySelectorAll('input[data-mgn]:checked')].map(c=>ns[+c.dataset.mgn]).filter(Boolean),k=byId(x.dataset.mgsplit);close();doSplit(x.dataset.mgsplit,picks);toast('Carte séparée : « '+(k?k.title:'')+' » est revenue sur le tableau');return}
+    if(g('[data-mgno]')||e.target===bg){close();return}
+    if(e.target.id==='mgUndoB'){ub.hidden=true;clearTimeout(undoT);const fn=undoFn;undoFn=null;if(fn){fn();toast('Fusion annulée')}}
+  });
+  document.addEventListener('input',e=>{if(e.target&&e.target.id==='mgQ')listPick(e.target.value)});
+  document.addEventListener('keydown',e=>{if(!bg.hidden&&e.key==='Escape')close();else if(!bg.hidden&&e.key==='Enter'&&e.target&&e.target.id==='mgTitle'){const b=bx().querySelector('[data-mgok]');if(b)b.click()}});
+  /* Glisser une carte au-dessus d'une autre : compte à rebours de 3 s, puis « Lâchez pour fusionner ». Lâcher avant = simple déplacement. */
+  let dragId=null,hov=null,hovT=0,armed=false;
+  const clearHov=()=>{clearInterval(hovT);hovT=0;armed=false;if(hov){hov.classList.remove('mt','armed');hov.removeAttribute('data-mt')}hov=null};
+  board.addEventListener('dragstart',e=>{const c=e.target.closest&&e.target.closest('.card[data-id]');dragId=c&&c.getAttribute('draggable')==='true'?c.dataset.id:null});
+  board.addEventListener('dragover',e=>{
+    if(!dragId)return;
+    const c=e.target.closest&&e.target.closest('.card[data-id]');
+    if(!c||c.dataset.id===String(dragId)||c.classList.contains('isarch')){if(hov)clearHov();return}
+    e.preventDefault();
+    if(c===hov&&hov.isConnected)return;
+    clearHov();hov=c;const t0=Date.now();
+    const tick=()=>{if(!hov)return;const left=3-Math.floor((Date.now()-t0)/1000);if(left>0)hov.setAttribute('data-mt','Fusionner dans '+left+'…');else{armed=true;hov.classList.add('armed');hov.setAttribute('data-mt','Lâchez pour fusionner');clearInterval(hovT)}};
+    hov.classList.add('mt');tick();hovT=setInterval(tick,200);
+  });
+  board.addEventListener('drop',e=>{
+    const c=e.target.closest&&e.target.closest('.card[data-id]');
+    if(armed&&hov&&c===hov&&dragId){e.preventDefault();e.stopImmediatePropagation();const a=dragId,b=hov.dataset.id;clearHov();dragId=null;dragScroll=0;board.querySelectorAll('.col.over').forEach(x=>x.classList.remove('over'));askMerge(a,b);return}
+    clearHov();
+  },true);
+  document.addEventListener('dragend',()=>{clearHov();dragId=null});
+  window.__mg={doMerge,doSplit,askMerge,askSplit,askPick};
+})();
 /* Annotations : style, fenêtre de saisie, cocher, supprimer, ajouter */
 (function(){
   const st=document.createElement('style');
@@ -2246,7 +2364,7 @@ setInterval(()=>{if(spOpen)renderSyncPanel()},30000);
 function renderColNav(){
   const nav=$('colnav');if(!nav)return;
   if(f.tab==='arch'||f.tab==='focus'||f.view==='soc'){nav.innerHTML='';return}
-  const live=tasks.filter(t=>!t.arch&&visible(t));
+  const live=tasks.filter(t=>!t.arch&&!isKid(t)&&visible(t));
   nav.innerHTML=COLS.map(([k,l])=>`<button type="button" data-nav="${k}" class="${k==='urgent'?'u':''}">${esc(l)} ${live.filter(t=>t.col===k).length}</button>`).join('');
   spy();
 }
