@@ -1303,7 +1303,7 @@ function agGo(v){
 (()=>{let x0=0,y0=0;document.addEventListener('touchstart',e=>{if(f.tab==='focus'&&agSpan===1&&e.touches.length===1){x0=e.touches[0].clientX;y0=e.touches[0].clientY}},{passive:true});
 document.addEventListener('touchend',e=>{if(f.tab!=='focus'||agSpan!==1||!e.changedTouches.length||e.target.closest('#agSheet'))return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;if(Math.abs(dx)>80&&Math.abs(dy)<50)agGo(dx<0?'1':'-1')},{passive:true})})();
 /* ===== Réglages : roue de l'onglet et paramètres généraux (routines et demandes) ===== */
-const VER='v101';
+const VER='v102';
 let tabSetOpen=false;
 const settingsDoc=()=>PLAN.find(x=>x.id==='_settings');
 const setOf=()=>settingsDoc()||{routines:{},features:{},hours:{}};
@@ -1447,6 +1447,8 @@ function claudeBox(t){
   const mk='cl'+t.id;
   return `<details class="dtxt" data-keep="${mk}" ${openMore.has(mk)?'open':''}><summary>Avis de Claude</summary>${t.est?`<div class="ref">Durée estimée : ${fmtMin(+t.est)}</div>`:''}${t.avis?`<pre class="dpre">${esc(t.avis)}</pre>`:''}${t.props&&t.props.length?`<div class="ref"><b>Propositions</b></div><ul class="cprops">${t.props.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}${!t.mail&&t.ctxThread?`<div class="ref"><b>Contexte</b></div><pre class="dpre">${esc(t.ctxThread)}</pre>`:''}${!t.mail&&t.url?`<div class="actions"><a class="mini primary" href="${esc(t.urlLast||t.url)}" target="_blank" rel="noopener">Ouvrir le mail lié</a></div>`:''}</details>`;
 }
+/* v102 : nouveau mail dans le fil d'une carte. bump = 'AAAA-MM-JJ HH:MM' écrit par la routine ; bumpSeen = bump une fois que Cyril a ouvert la carte. */
+function bumpOf(t){return t&&t.bump&&!t.arch&&t.bump!==t.bumpSeen?String(t.bump):''}
 function card(t){
   /* Outlook Web (boîte h3xgroup.com) supprime la partie « message » d'un lien /mail/{dossier}/id/{conversation} ouvert à froid et affiche seulement le dossier : on l'annonce franchement et on ouvre directement le bon dossier */
   const lastU=t.urlLast||t.url;
@@ -1461,6 +1463,7 @@ function card(t){
   return `<article class="card ${t.urgence} ${t.arch?'isarch':''}${String(t.id)===lastCardId()?' lastclk':''}" ${t.arch?'':'draggable="true"'} data-id="${t.id}">
    <div class="row">${chk}${titleEl(t)}${t.arch?'':`<button type="button" class="edtb" data-edtitle="${t.id}" aria-label="Corriger le titre" title="Corriger le titre">✏️</button>`}</div>
    <div class="meta"><span class="pill ${t.urgence}">${URG[t.urgence]}</span><span class="tag">${esc(t.societe||'Sans société')}</span>${t.claude&&t.claude.status==='pending'?'<span class="pill normal">⏳ Claude analyse…</span>':''}<span class="date ${late(t)?'late':''}">${t.arch?'Archivée le '+new Date(t.archAt+'T00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'short'}):(late(t)?'En retard · ':'')+fmt(t)}</span>${t.mail&&t.mail.folder?`<span class="tag" title="Dossier où le mail est rangé" style="background:var(--accent);color:var(--accent-fg)">#${esc(String(t.mail.folder).replace(/\s*\/\s*/g,' › '))}</span>`:''}${t.pj?`<span class="pill normal">PJ à ajouter : ${esc(t.pj)}</span>`:''}</div>
+   ${bumpOf(t)?`<div class="ref" style="margin:6px 0;padding:6px 8px;border-radius:8px;background:rgba(255,170,0,.18);font-weight:600">🔔 ${esc(t.alerte||'Nouveau mail dans cette conversation')}</div>`:''}
    ${annotBox(t)}
    <div class="actions">${main}</div>
    ${t.mail&&!t.arch?threadBox(t):''}
@@ -1498,7 +1501,8 @@ function card(t){
     bd.innerHTML=L.map(card).join('')||'<div class="empty">Aucune carte archivée</div>';
   }else{
     bd.className='board';
-    const sort=(a,b)=>(a.date||'9').localeCompare(b.date||'9');
+    /* v102 : une carte dont le fil a reçu un nouveau mail (bump posé par la routine, pas encore vu) remonte en haut de sa colonne, la plus récente d'abord. */
+    const sort=(a,b)=>bumpOf(b).localeCompare(bumpOf(a))||(a.date||'9').localeCompare(b.date||'9');
     let cols;
     if(f.view==='soc')cols=socs.map(s=>[s,s,t=>t.societe===s]);
     else cols=COLS.map(([k,l])=>[k,l,t=>t.col===k]);
@@ -1567,6 +1571,8 @@ document.addEventListener('click',e=>{
   const id=c.dataset.id,out=!!(el.closest('a[href]')||el.closest('[data-olapp],[data-draft],[data-orig]'));
   lastCardSave({id:id,at:Date.now(),tab:f.tab,pending:out});
   lastCardMark(id);
+  /* v102 : ouvrir le mail ou le brouillon d'une carte remontée = nouveau mail vu ; la carte reprend sa place normale (enregistré et synchronisé par render). */
+  if(out){const t=tasks.find(x=>String(x.id)===String(id));if(t&&bumpOf(t)){t.bumpSeen=t.bump;setTimeout(()=>{try{render()}catch(_){}},400)}}
 },true);
 let lastGoTry=0;
 function lastCardGo(){
